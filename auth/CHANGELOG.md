@@ -11,6 +11,14 @@ Refer to [GitHub `../DEVELOPMENT.md`](https://github.com/supabase/supabase-go/bl
 
 `Client.GetClaims` now verifies a token signed with an ES384 or ES512 key locally, where before it deferred such a token to the Auth server. This follows the [cross-SDK claims verification spec](https://github.com/supabase/sdk/blob/03bcbe8025a80e56dddbd7f6ccfb49444d1e29e5/packages/capability-matrix/specs/auth/session/get_claims.md) for the `auth.session.get_claims` capability, which now covers both algorithms.
 
+### Fixed
+
+Aligns our implementation of `Client.GetClaims` with the [cross-SDK claims verification spec](https://github.com/supabase/sdk/blob/03bcbe8025a80e56dddbd7f6ccfb49444d1e29e5/packages/capability-matrix/specs/auth/session/get_claims.md) for the `auth.session.get_claims` capability, which now has the `nbf` claim checked only on a token verified locally, with 60 seconds allowed for clock skew:
+
+- a locally verified token whose `nbf` claim is up to 60 seconds in the future now passes, where before it failed with `ErrNotYetValidJWT`
+- a token deferred to the Auth server whose `nbf` claim is in the future now gets the server's answer, where before it failed with `ErrNotYetValidJWT` before any request was sent
+- a token whose `nbf` claim is in the future and whose signature fails local verification now fails with `ErrInvalidSignature`, where before it failed with `ErrNotYetValidJWT`
+
 ## `v0.1.0-alpha.7` (2026-12-02)
 
 ### Changed

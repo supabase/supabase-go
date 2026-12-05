@@ -17,6 +17,11 @@ import (
 	"github.com/supabase/supabase-go/core/configuration"
 )
 
+// notBeforeSkewAllowance is how far ahead of the local clock the nbf claim of
+// a token [Client.GetClaims] verifies locally may be, so that a local clock
+// running behind the Auth server's does not fail a newly issued token.
+const notBeforeSkewAllowance = 60 * time.Second
+
 // Client verifies end-user JWTs, fetches and updates user profiles and
 // registers and signs users in for one Supabase project, and a Client
 // constructed with a secret API key also administers the project's users
@@ -119,12 +124,14 @@ func jwkSetFetch(httpClient configuration.HTTPClient, endpoint *url.URL) cache.F
 //   - [ErrMalformedJWT] when jwt is not a three-part base64url JWT carrying a
 //     JSON header and JSON claims.
 //   - [ErrExpiredJWT] when the exp claim is absent or in the past.
-//   - [ErrNotYetValidJWT] when the nbf claim is in the future.
+//   - [ErrNotYetValidJWT] when a locally verified token's nbf claim is more
+//     than 60 seconds ahead of the local clock, an allowance for clock skew.
 //   - [ErrInvalidSignature] when local signature verification fails, or the
 //     token's header names an algorithm other than its key's.
 //
-// A server-verified rejection surfaces as [*Error] with the Auth server's
-// response, and a JWK Set discovery failure is returned wrapped.
+// A server-verified rejection, such as that of a token presented before its
+// nbf claim, surfaces as [*Error] with the Auth server's response, and a JWK
+// Set discovery failure is returned wrapped.
 func (c *Client) GetClaims(ctx context.Context, jwt string) (*GetClaimsResult, error) {
 	if jwt == "" {
 		return nil, ErrMissingJWT
@@ -140,9 +147,6 @@ func (c *Client) GetClaims(ctx context.Context, jwt string) (*GetClaimsResult, e
 	}
 	if claims.ExpiresAt().IsZero() || !claims.ExpiresAt().After(c.now()) {
 		return nil, ErrExpiredJWT
-	}
-	if claims.NotBefore().After(c.now()) {
-		return nil, ErrNotYetValidJWT
 	}
 	header := JWTHeader{inner: decoded.Header()}
 	result := &GetClaimsResult{claims: &Claims{inner: claims}, header: header, signature: decoded.Signature()}
@@ -173,6 +177,12 @@ func (c *Client) GetClaims(ctx context.Context, jwt string) (*GetClaimsResult, e
 		return c.verifyOnServer(ctx, jwt, result)
 	case err != nil:
 		return nil, ErrInvalidSignature
+	}
+
+	// The nbf claim is checked on this route alone, once the signature has
+	// verified. The Auth server checks the claim of a token it verifies.
+	if claims.NotBefore().After(c.now().Add(notBeforeSkewAllowance)) {
+		return nil, ErrNotYetValidJWT
 	}
 	return result, nil
 }

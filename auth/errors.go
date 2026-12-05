@@ -67,8 +67,9 @@ const ErrMalformedJWT = authError("JWT is malformed")
 // absent or in the past.
 const ErrExpiredJWT = authError("JWT has expired")
 
-// ErrNotYetValidJWT is reported by [Client.GetClaims] when the token's nbf
-// claim is in the future.
+// ErrNotYetValidJWT is reported by [Client.GetClaims] when a token it
+// verifies locally carries an nbf claim more than 60 seconds ahead of the
+// local clock.
 const ErrNotYetValidJWT = authError("JWT is not yet valid")
 
 // ErrInvalidSignature is reported by [Client.GetClaims] when the token's
