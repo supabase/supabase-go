@@ -91,9 +91,9 @@ func jwkSetFetch(httpClient configuration.HTTPClient, endpoint *url.URL) cache.F
 
 // GetClaims verifies jwt and answers one [GetClaimsResult] carrying its
 // claims together with the token's decoded header and raw signature bytes. A
-// token signed with one of the
-// project's asymmetric signing keys (ES256, RS256 or EdDSA) is verified locally
-// against the project's published key set, fetched from the
+// token signed with one of the project's asymmetric signing keys (ES256,
+// ES384, ES512, RS256 or EdDSA) is verified locally against the project's
+// published key set, fetched from the
 // /.well-known/jwks.json discovery endpoint and cached for ten minutes; a token
 // the key set cannot verify locally - one signed with the legacy shared secret,
 // carrying an unrecognized key id or matched to a key this client cannot

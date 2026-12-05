@@ -12,9 +12,11 @@ import (
 	"crypto/elliptic"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"hash"
 	"math/big"
 )
 
@@ -28,6 +30,13 @@ const (
 	// ES256 is ECDSA using the NIST P-256 curve and SHA-256. The recommended
 	// algorithm for use with Supabase.
 	ES256 Algorithm = "ES256"
+
+	// ES384 is ECDSA using the NIST P-384 curve and SHA-384.
+	ES384 Algorithm = "ES384"
+
+	// ES512 is ECDSA using the NIST P-521 curve and SHA-512. The 512 is the
+	// size of the hash and the 521 that of the curve, in bits.
+	ES512 Algorithm = "ES512"
 
 	// RS256 is RSASSA-PKCS1-v1_5 using SHA-256; Supabase issues 2048-bit keys
 	// for it (the docs' "RSA 2048" row).
@@ -54,14 +63,14 @@ const (
 )
 
 // Supported reports whether a token declaring alg is checked against the
-// project's published keys: ES256, RS256 and EdDSA under any of its names. A
-// token declaring any other alg - the legacy HS* family, none or an absent
-// alg - is the caller's cue to route to server verification instead. Even
-// then, a key binding no algorithm implemented here fails [Key.Verify] with
-// [ErrUnusable].
+// project's published keys: ES256, ES384, ES512, RS256 and EdDSA under any of
+// its names. A token declaring any other alg - the legacy HS* family, none or
+// an absent alg - is the caller's cue to route to server verification
+// instead. Even then, a key binding no algorithm implemented here fails
+// [Key.Verify] with [ErrUnusable].
 func Supported(alg string) bool {
 	switch Algorithm(alg) {
-	case ES256, RS256, EdDSA, Ed25519, Ed448:
+	case ES256, ES384, ES512, RS256, EdDSA, Ed25519, Ed448:
 		return true
 	default:
 		return false
@@ -105,6 +114,10 @@ func (k Key) bind() Algorithm {
 		return RS256
 	case k.keyType == "EC" && k.curve == "P-256" && (k.alg == "" || k.alg == ES256):
 		return ES256
+	case k.keyType == "EC" && k.curve == "P-384" && (k.alg == "" || k.alg == ES384):
+		return ES384
+	case k.keyType == "EC" && k.curve == "P-521" && (k.alg == "" || k.alg == ES512):
+		return ES512
 	case k.keyType == "OKP" && k.curve == "Ed25519" && (k.alg == "" || k.alg == EdDSA || k.alg == Ed25519):
 		return Ed25519
 	default:
@@ -117,6 +130,24 @@ func (k Key) bind() Algorithm {
 func headerNames(headerAlgorithm string, bound Algorithm) bool {
 	declared := Algorithm(headerAlgorithm)
 	return declared == bound || (declared == EdDSA && bound == Ed25519)
+}
+
+// ecdsaParameters is what an ECDSA algorithm fixes (RFC 7518, section 3.4):
+// the curve its keys are on, the hash function that digests the signing input
+// and the size in bytes of a coordinate on that curve. A JWK holds each
+// coordinate at that size (section 6.2.1.2), and a JWS signature is r then s,
+// each at that size too.
+type ecdsaParameters struct {
+	curve          elliptic.Curve
+	newHash        func() hash.Hash
+	coordinateSize int
+}
+
+// ecdsaAlgorithms holds the parameters of each ECDSA algorithm a key binds.
+var ecdsaAlgorithms = map[Algorithm]ecdsaParameters{
+	ES256: {curve: elliptic.P256(), newHash: sha256.New, coordinateSize: 32},
+	ES384: {curve: elliptic.P384(), newHash: sha512.New384, coordinateSize: 48},
+	ES512: {curve: elliptic.P521(), newHash: sha512.New, coordinateSize: 66},
 }
 
 // Verify checks signature over signingInput using the algorithm bound from
@@ -134,22 +165,24 @@ func (k Key) Verify(headerAlgorithm, signingInput string, signature []byte) erro
 	if !headerNames(headerAlgorithm, bound) {
 		return errDoesNotVerify
 	}
-	digest := sha256.Sum256([]byte(signingInput))
 
 	switch bound {
-	case ES256:
-		publicKey, err := k.ecdsaPublicKey()
+	case ES256, ES384, ES512:
+		parameters := ecdsaAlgorithms[bound]
+		publicKey, err := k.ecdsaPublicKey(parameters)
 		if err != nil {
 			return ErrUnusable
 		}
 		// A JWS ECDSA signature is the fixed-width r and s values concatenated,
 		// not the ASN.1 form ecdsa.Verify's sibling expects.
-		if len(signature) != 64 {
+		if len(signature) != 2*parameters.coordinateSize {
 			return errDoesNotVerify
 		}
-		r := new(big.Int).SetBytes(signature[:32])
-		s := new(big.Int).SetBytes(signature[32:])
-		if !ecdsa.Verify(publicKey, digest[:], r, s) {
+		r := new(big.Int).SetBytes(signature[:parameters.coordinateSize])
+		s := new(big.Int).SetBytes(signature[parameters.coordinateSize:])
+		hashFunction := parameters.newHash()
+		hashFunction.Write([]byte(signingInput))
+		if !ecdsa.Verify(publicKey, hashFunction.Sum(nil), r, s) {
 			return errDoesNotVerify
 		}
 		return nil
@@ -159,6 +192,7 @@ func (k Key) Verify(headerAlgorithm, signingInput string, signature []byte) erro
 		if err != nil {
 			return ErrUnusable
 		}
+		digest := sha256.Sum256([]byte(signingInput))
 		if rsa.VerifyPKCS1v15(publicKey, crypto.SHA256, digest[:], signature) != nil {
 			return errDoesNotVerify
 		}
@@ -180,7 +214,7 @@ func (k Key) Verify(headerAlgorithm, signingInput string, signature []byte) erro
 	}
 }
 
-func (k Key) ecdsaPublicKey() (*ecdsa.PublicKey, error) {
+func (k Key) ecdsaPublicKey(parameters ecdsaParameters) (*ecdsa.PublicKey, error) {
 	x, err := base64.RawURLEncoding.DecodeString(k.x)
 	if err != nil {
 		return nil, err
@@ -190,12 +224,12 @@ func (k Key) ecdsaPublicKey() (*ecdsa.PublicKey, error) {
 		return nil, err
 	}
 
-	// A P-256 coordinate is exactly 32 bytes, both in a JWK (RFC 7518,
+	// A coordinate is exactly coordinateSize bytes, both in a JWK (RFC 7518,
 	// section 6.2.1.2) and in the SEC 1 uncompressed point form. Undersize
 	// coordinates - a publisher stripping leading zeros - name the same
 	// integers, so they are left-padded rather than rejected; oversize ones
 	// are rejected.
-	const coordinateSize = 32
+	coordinateSize := parameters.coordinateSize
 	if len(x) > coordinateSize || len(y) > coordinateSize {
 		return nil, ErrUnusable
 	}
@@ -203,7 +237,7 @@ func (k Key) ecdsaPublicKey() (*ecdsa.PublicKey, error) {
 	point[0] = 4 // SEC 1 uncompressed point form
 	copy(point[1+coordinateSize-len(x):], x)
 	copy(point[1+2*coordinateSize-len(y):], y)
-	return ecdsa.ParseUncompressedPublicKey(elliptic.P256(), point)
+	return ecdsa.ParseUncompressedPublicKey(parameters.curve, point)
 }
 
 func (k Key) rsaPublicKey() (*rsa.PublicKey, error) {

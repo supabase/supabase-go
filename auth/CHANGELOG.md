@@ -5,6 +5,12 @@ All notable changes to this module will be documented in this file.
 This module is one of a number of modules defined in a multi-module repository.
 Refer to [GitHub `../DEVELOPMENT.md`](https://github.com/supabase/supabase-go/blob/main/DEVELOPMENT.md#changelogs) for further details on structure and format, and to [GitHub `../CHANGELOG.md`](https://github.com/supabase/supabase-go/blob/main/CHANGELOG.md) for sibling modules.
 
+## Unreleased
+
+### Changed
+
+`Client.GetClaims` now verifies a token signed with an ES384 or ES512 key locally, where before it deferred such a token to the Auth server. This follows the [cross-SDK claims verification spec](https://github.com/supabase/sdk/blob/03bcbe8025a80e56dddbd7f6ccfb49444d1e29e5/packages/capability-matrix/specs/auth/session/get_claims.md) for the `auth.session.get_claims` capability, which now covers both algorithms.
+
 ## `v0.1.0-alpha.7` (2026-12-02)
 
 ### Changed

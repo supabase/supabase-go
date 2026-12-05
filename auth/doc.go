@@ -17,8 +17,9 @@
 //	// result.Claims().Subject() is the verified user ID
 //
 // A token signed with one of the Supabase project's asymmetric [signing keys]
-// (ES256, RS256 or EdDSA) is verified against a locally cached copy of the key
-// set published at the project's remote /.well-known/jwks.json endpoint, which
+// (ES256, ES384, ES512, RS256 or EdDSA) is verified against a locally cached
+// copy of the key set published at the project's remote
+// /.well-known/jwks.json endpoint, which
 // means that the most common path needs no further per-request round trip to
 // the Auth server. A token the key set cannot verify locally (that is, one
 // signed with the legacy shared secret, carrying an unrecognized key id or

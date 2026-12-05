@@ -15,8 +15,10 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
+	"hash"
 	"maps"
 	"math/big"
 	"strings"
@@ -92,38 +94,61 @@ func (s Signer) TamperedToken(t *testing.T, claims map[string]any) string {
 // NewES256 builds an ES256 signer with a freshly generated P-256 key.
 func NewES256(t *testing.T, keyID string) Signer {
 	t.Helper()
-	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return newECDSA(t, keyID, "ES256", "P-256", elliptic.P256(), sha256.New)
+}
+
+// NewES384 builds an ES384 signer with a freshly generated P-384 key.
+func NewES384(t *testing.T, keyID string) Signer {
+	t.Helper()
+	return newECDSA(t, keyID, "ES384", "P-384", elliptic.P384(), sha512.New384)
+}
+
+// NewES512 builds an ES512 signer with a freshly generated P-521 key.
+func NewES512(t *testing.T, keyID string) Signer {
+	t.Helper()
+	return newECDSA(t, keyID, "ES512", "P-521", elliptic.P521(), sha512.New)
+}
+
+// newECDSA builds a signer for the ECDSA algorithm named, with a freshly
+// generated key on curve, published under the crv curveName, that signs the
+// digest newHash computes.
+func newECDSA(t *testing.T, keyID, algorithm, curveName string, curve elliptic.Curve, newHash func() hash.Hash) Signer {
+	t.Helper()
+	privateKey, err := ecdsa.GenerateKey(curve, rand.Reader)
 	if err != nil {
-		t.Fatalf("generating ES256 key: %v", err)
+		t.Fatalf("generating %s key: %v", algorithm, err)
 	}
 
-	// The SEC 1 uncompressed point: one form byte, then the two fixed-width
-	// 32-byte coordinates - exactly the full-size values a JWK requires.
+	// The SEC 1 uncompressed point: one form byte, then the two coordinates at
+	// the curve's fixed width - exactly the full-size values a JWK requires.
 	publicKeyPoint, err := privateKey.PublicKey.Bytes()
 	if err != nil {
-		t.Fatalf("encoding ES256 public key: %v", err)
+		t.Fatalf("encoding %s public key: %v", algorithm, err)
 	}
+	coordinateSize := (len(publicKeyPoint) - 1) / 2
 
 	return Signer{
-		algorithm: "ES256",
+		algorithm: algorithm,
 		keyID:     keyID,
 		publicJWK: map[string]any{
 			"kty": "EC",
 			"kid": keyID,
-			"alg": "ES256",
-			"crv": "P-256",
-			"x":   base64URL(publicKeyPoint[1:33]),
-			"y":   base64URL(publicKeyPoint[33:65]),
+			"alg": algorithm,
+			"crv": curveName,
+			"x":   base64URL(publicKeyPoint[1 : 1+coordinateSize]),
+			"y":   base64URL(publicKeyPoint[1+coordinateSize:]),
 		},
 		sign: func(signingInput string) []byte {
-			digest := sha256.Sum256([]byte(signingInput))
-			r, s, err := ecdsa.Sign(rand.Reader, privateKey, digest[:])
+			hashFunction := newHash()
+			hashFunction.Write([]byte(signingInput))
+			r, s, err := ecdsa.Sign(rand.Reader, privateKey, hashFunction.Sum(nil))
 			if err != nil {
-				t.Fatalf("signing ES256: %v", err)
+				t.Fatalf("signing %s: %v", algorithm, err)
 			}
-			signature := make([]byte, 64)
-			r.FillBytes(signature[:32])
-			s.FillBytes(signature[32:])
+			// A JWS signature is r then s, each at the width of a coordinate.
+			signature := make([]byte, 2*coordinateSize)
+			r.FillBytes(signature[:coordinateSize])
+			s.FillBytes(signature[coordinateSize:])
 			return signature
 		},
 	}
