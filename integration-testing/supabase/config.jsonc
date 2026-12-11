@@ -58,6 +58,8 @@
   "experimental": {
     // Runs start, status and stop on the CLI's stack backend and turns on its
     // stack commands.
-    "stack": true
+    "stack": {
+      "enabled": true
+    }
   }
 }
