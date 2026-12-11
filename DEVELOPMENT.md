@@ -154,7 +154,7 @@ Before a push, run the checks and then the integration tests in one go, stopping
 
 On a platform the native runtime does not support, run `./scripts/check-all-except-integration-tests.sh` alone and leave the integration tests to CI.
 
-A run killed before its cleanup leaves its stack running. `SUPABASE_EXPERIMENTAL_STACK=1 "$(go env GOPATH)/bin/supabase" stack list` shows it with its ID, and the same command with `stack destroy --stack ID --yes` in place of `stack list` removes it.
+A run killed before its cleanup leaves its stack running. `SUPABASE_EXPERIMENTAL_STACK_ENABLED=1 "$(go env GOPATH)/bin/supabase" stack list` shows it with its ID, and the same command with `stack destroy --stack ID --yes` in place of `stack list` removes it.
 
 Integration tests live in adjacent `integrationtest` modules - one beside each module with integration coverage, sharing fixtures (stack credentials, end-user signup) through the non-published [`integration-testing/testkit` module](integration-testing/testkit/) - and are selected by the package boundary alone: the script runs every package `go list` finds in each, with no `-run` name filter, so a test there can never be silently skipped by its name. These modules sit outside the [`go.work`](go.work) workspace, which lists exactly the published set, so the script enters them with `GOWORK=off` and their `replace` directives resolve the SDK modules from the local tree; `./scripts/build-and-test.sh` gives the same modules a compile-only `go vet` pass, so integration code gets fast signal without the stack. Their sources are ordinary untagged Go, so editors need no build-tag configuration; running an integration test from the editor's test lens fails fast with the env guidance unless the stack is up and its variables are exported in the editor's environment.
 
@@ -270,6 +270,8 @@ Everything pinned above goes stale by design - refreshing a pin is a deliberate,
 It covers the GitHub Actions pins, the Go tool modules (under [`tools/go`](tools/go/)), the npm tool module ([`tools/node`](tools/node/)), the SCOWL release behind the spell check's forbidden spellings, the pinned Supabase CLI and the Go consumer floor. It is read-only and report-only: an available update is information rather than a failure, so the script sits outside `check-all-except-integration-tests.sh`, `check-all.sh` and CI, and it probes live origins (GitHub tags, the Go module proxy, the npm registry, go.dev) so it needs network access.
 
 The versioned runner image labels in the workflows sit outside its reach and are checked by eye when touched (`runs-on: ubuntu-26.04` - compare against [GitHub's available images](https://github.com/actions/runner-images?tab=readme-ov-file#available-images)).
+
+Vulnerability advisories sit outside its reach too. In each tool module the audit names only the tools and the modules our own tool code imports. It does not name the other modules in the dependency graph. It prints only how many of them have a newer version, as in `87 transitive module update(s) exist deeper in the graph`. So it can read current while the vulnerability scan fails on one of those unnamed modules - see [When the vulnerability scan fails on a dependency](#when-the-vulnerability-scan-fails-on-a-dependency).
 
 ## Degraded Dependabot "Dependency Graph" runs on GitHub
 

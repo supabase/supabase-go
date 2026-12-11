@@ -22,7 +22,7 @@ set -euo pipefail
 source "$(dirname "$0")/common.sh"
 print_start_and_finish_times
 
-SUPABASE_CLI_VERSION="3.5.0"
+SUPABASE_CLI_VERSION="3.6.0"
 
 case "$(uname -s)" in
   Linux) cli_os="linux" ;;
@@ -39,9 +39,9 @@ esac
 # arm's checksum in place, looked up by archive name in the release's
 # checksums.txt.
 case "${cli_os}_${cli_arch}" in
-  darwin_arm64) cli_sha256="cb2a3640d496c20ad376b4a7bae709c228ef22d95bd6860c9c250f0dd35ba282" ;;
-  linux_amd64) cli_sha256="bde26c74b368a8f564e931fd2094c1549405ed62e047e42238eb8e38a9fa869c" ;;
-  linux_arm64) cli_sha256="d2f9dff3c7f26f90f886df4ea5d9c3db49a9695a4df9a43c3582542c8c5187b8" ;;
+  darwin_arm64) cli_sha256="419ca2ac42fdac3eef5a3474a4c6d0c1786e6d533c2f60604ed68b3e9b9df9fc" ;;
+  linux_amd64) cli_sha256="cbba6a39960ff3b4ca8c8052c0ae41dd150d15f0fa50fe1d86e29e2e96890327" ;;
+  linux_arm64) cli_sha256="94741f3afa5c9329941173cf8f83861939a10b95712050dd50370118f05a54fd" ;;
   *) echo "The Supabase CLI's native runtime does not run on ${cli_os}_${cli_arch} - see DEVELOPMENT.md, Integration tests" >&2; exit 1 ;;
 esac
 
