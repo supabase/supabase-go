@@ -271,6 +271,8 @@ It covers the GitHub Actions pins, the Go tool modules (under [`tools/go`](tools
 
 The versioned runner image labels in the workflows sit outside its reach and are checked by eye when touched (`runs-on: ubuntu-26.04` - compare against [GitHub's available images](https://github.com/actions/runner-images?tab=readme-ov-file#available-images)).
 
+Vulnerability advisories sit outside its reach too. In each tool module the audit names only the tools and the modules our own tool code imports. It does not name the other modules in the dependency graph. It prints only how many of them have a newer version, as in `87 transitive module update(s) exist deeper in the graph`. So it can read current while the vulnerability scan fails on one of those unnamed modules - see [When the vulnerability scan fails on a dependency](#when-the-vulnerability-scan-fails-on-a-dependency).
+
 ## Degraded Dependabot "Dependency Graph" runs on GitHub
 
 The Actions tab lists a "Dependency Graph" workflow that this repository does not define. It is a [Dependabot graph job](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-graph-data#dependabot-graph-jobs), run when a push to `main` changes a `go.mod`, and it feeds Dependabot alerts.
