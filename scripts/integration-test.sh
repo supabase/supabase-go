@@ -6,15 +6,16 @@
 # supports (see DEVELOPMENT.md, Integration tests) and curl. Run from the
 # repository root.
 #
-# The Supabase CLI binary is fetched from its pinned GitHub release, verified
-# against a committed SHA-256 and installed into Go's own bin directory (GOBIN,
-# else GOPATH/bin) - writable, on the developer's PATH and outside the
-# checkout, so a read-only working tree is fine. It needs no Node and keeps the
-# CLI off the cspell npm manifest (unrelated tools). First-party: curl plus a
-# checksum, no third-party action.
+# The Supabase CLI binary is the release the CLI's beta channel (the npm
+# registry's beta dist-tag) names at run time, fetched from that GitHub
+# release, verified against the SHA-256 in the release's checksums.txt and
+# installed into Go's own bin directory (GOBIN, else GOPATH/bin) - writable, on
+# the developer's PATH and outside the checkout, so a read-only working tree is
+# fine. It needs no Node and keeps the CLI off the cspell npm manifest
+# (unrelated tools). First-party: curl plus a checksum, no third-party action.
 #
-# Bump SUPABASE_CLI_VERSION and the checksums together, via
-# scripts/upgrade-to-latest-supabase-cli.sh. If the new CLI changes the
+# The channel floats on purpose so that a CLI regression fails here before it
+# reaches a stable CLI release (see decisions.md). If the new CLI changes the
 # config schema then integration-testing/supabase/config.jsonc may also need
 # to be updated.
 set -euo pipefail
@@ -22,7 +23,7 @@ set -euo pipefail
 source "$(dirname "$0")/common.sh"
 print_start_and_finish_times
 
-SUPABASE_CLI_VERSION="3.6.0"
+SUPABASE_CLI_VERSION="$(curl -fsSL https://registry.npmjs.org/supabase/beta | jq -er '.version')"
 
 case "$(uname -s)" in
   Linux) cli_os="linux" ;;
@@ -35,13 +36,9 @@ case "$(uname -m)" in
   *) echo "Unsupported architecture for the Supabase CLI: $(uname -m)" >&2; exit 1 ;;
 esac
 # One arm per platform the CLI's native runtime supports, ordered
-# alphabetically. scripts/upgrade-to-latest-supabase-cli.sh rewrites each
-# arm's checksum in place, looked up by archive name in the release's
-# checksums.txt.
+# alphabetically.
 case "${cli_os}_${cli_arch}" in
-  darwin_arm64) cli_sha256="419ca2ac42fdac3eef5a3474a4c6d0c1786e6d533c2f60604ed68b3e9b9df9fc" ;;
-  linux_amd64) cli_sha256="cbba6a39960ff3b4ca8c8052c0ae41dd150d15f0fa50fe1d86e29e2e96890327" ;;
-  linux_arm64) cli_sha256="94741f3afa5c9329941173cf8f83861939a10b95712050dd50370118f05a54fd" ;;
+  darwin_arm64 | linux_amd64 | linux_arm64) ;;
   *) echo "The Supabase CLI's native runtime does not run on ${cli_os}_${cli_arch} - see DEVELOPMENT.md, Integration tests" >&2; exit 1 ;;
 esac
 
@@ -50,14 +47,21 @@ gobin="$(go env GOBIN)"
 [[ -n "${gobin}" ]] || gobin="$(go env GOPATH)/bin"
 SUPABASE_CLI="${gobin}/supabase"
 
-# Fetch unless the pinned version is already installed there (a bump re-fetches).
-if [[ ! -x "${SUPABASE_CLI}" ]] || ! "${SUPABASE_CLI}" --version 2>/dev/null | grep -qF "${SUPABASE_CLI_VERSION}"; then
+# Fetch unless the beta channel's current version is already installed there.
+if [[ ! -x "${SUPABASE_CLI}" ]] || [[ "$("${SUPABASE_CLI}" --version 2>/dev/null)" != "${SUPABASE_CLI_VERSION}" ]]; then
   archive="supabase_${SUPABASE_CLI_VERSION}_${cli_os}_${cli_arch}.tar.gz"
-  url="https://github.com/supabase/cli/releases/download/v${SUPABASE_CLI_VERSION}/${archive}"
-  echo "==> installing pinned Supabase CLI ${SUPABASE_CLI_VERSION} to ${gobin} (${cli_os}/${cli_arch})"
+  release_url="https://github.com/supabase/cli/releases/download/v${SUPABASE_CLI_VERSION}"
+  echo "==> installing Supabase CLI ${SUPABASE_CLI_VERSION} (beta channel) to ${gobin} (${cli_os}/${cli_arch})"
   mkdir -p "${gobin}"
-  curl -fsSL -o "${gobin}/${archive}" "${url}"
-  # Verify the download against the committed checksum before trusting it.
+  curl -fsSL -o "${gobin}/${archive}" "${release_url}/${archive}"
+  # Verify the download against the release's checksum, looked up by archive
+  # name, before trusting it.
+  cli_sha256="$(curl -fsSL "${release_url}/checksums.txt" | awk -v archive="${archive}" '$2 == archive { print $1 }')"
+  if ! [[ "${cli_sha256}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "checksums.txt for v${SUPABASE_CLI_VERSION} does not carry exactly one SHA-256 for ${archive}." >&2
+    rm -f "${gobin}/${archive}"
+    exit 1
+  fi
   # sha256sum on Linux, shasum on macOS (which ships no sha256sum by default).
   if command -v sha256sum >/dev/null 2>&1; then
     echo "${cli_sha256}  ${gobin}/${archive}" | sha256sum -c -
@@ -94,7 +98,7 @@ trap 'cleanup; print_finish_time' EXIT
 # container engine and every machine runs the stack the same way. --eager
 # starts every enabled service before start returns and turns off the idle
 # stop that would otherwise end a service after a minute without traffic.
-echo "==> starting local stack (pinned CLI $("${SUPABASE_CLI}" --version))"
+echo "==> starting local stack (Supabase CLI $("${SUPABASE_CLI}" --version))"
 "${SUPABASE_CLI}" --workdir "${project_directory}" start --runtime native --eager
 
 # Read the stack's URL and keys for the tests. `status --env` prints

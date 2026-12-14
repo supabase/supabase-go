@@ -144,6 +144,7 @@ Every GitHub Actions `uses:` is pinned to a full 40-character commit SHA with a 
 The Go tooling is pinned by checksum in dedicated tool modules under `tools/go/`, each with a committed `go.sum`.
 The spell checker (cspell) is pinned the same way one ecosystem over: its full dependency tree is locked by integrity hash in a committed [`tools/node/package-lock.json`](tools/node/package-lock.json), installed via `npm ci`.
 GitHub's "require SHA-pinned actions" setting is enabled for this repository.
+The one exemption is the Supabase CLI behind the integration tests, which follows the CLI's beta channel (see the integration harness entry below).
 
 **Why**:  
 Actions have no lockfile and version tags are mutable git pointers - re-pointing a tag runs attacker code with the workflow token and secrets - so a commit SHA (and, for Go tools, a committed `go.sum` checksum) is the only immutable reference.
@@ -163,7 +164,7 @@ A versioned label turns the OS move into a reviewable one-line bump - the digest
 
 **What**:  
 Every `actions/setup-go` step sets `cache: false`.
-Caching that earns its place is an explicit `actions/cache` step with a reasoned key, as the integration-test job does for the Supabase CLI binary.
+Caching that earns its place is an explicit `actions/cache` step with a reasoned key.
 
 **Why**:  
 The published modules are dependency-free, leaving a module cache little to restore, and the action's job-agnostic cache key would hand heterogeneous jobs one shared, first-save-wins entry.
@@ -498,14 +499,17 @@ The field set mirrors the reference SDK (postgrest-js `PostgrestError`), whose d
 Distinguishing "the server answered with an error" (`*Error`) from "we never got an answer" (wrapped transport error) lets callers branch with one `errors.As`.
 `Unwrap` exists despite the usually-nil cause because this is the SDK's first public error type and its shape gets copied by every later module; retrofitting wrapping onto a shipped error type is harder than carrying a nil cause now.
 
-## Integration harness: pinned-binary Supabase CLI, minimal services, floor + stable matrix
+## Integration harness: beta channel Supabase CLI, minimal services, floor + stable matrix
 
 **What**:  
-CI's integration job and local runs share [`scripts/integration-test.sh`](scripts/integration-test.sh): a pinned, checksum-verified Supabase CLI release binary starts a disposable local stack from committed configuration (minimal `config.jsonc`, schema migrations, data-only `seed.sql`), then env-gated integration tests run under `-race` on the same floor + stable matrix as build-and-test.
+CI's integration job and local runs share [`scripts/integration-test.sh`](scripts/integration-test.sh): the Supabase CLI release binary that the CLI's beta channel (the npm registry's `beta` dist-tag) names at run time, verified against its release's published checksum, starts a disposable local stack from committed configuration (minimal `config.jsonc`, schema migrations, data-only `seed.sql`), then env-gated integration tests run under `-race` on the same floor + stable matrix as build-and-test.
 The tests live in `integrationtest` modules beside the code they exercise, consuming only the public API, and selection is by the package boundary alone: the script runs every package in each, with no `-run` name filter, under the key posture its `asuser` or `asproject` directory declares, while [`scripts/build-and-test.sh`](scripts/build-and-test.sh) additionally vets the modules for compile signal.
 The mechanics whose reasons concern single files - the CLI fetch route, the disposable project-directory copy, which services run - carry those reasons as comments in the script and in [`config.jsonc`](integration-testing/supabase/config.jsonc).
 
 **Why**:  
+The CLI team asked every internal project relying on the CLI to run its beta channel, so that CLI regressions surface in our pipelines before they reach a stable CLI release.
+That makes the CLI the one exemption from digest pinning: a pin would hide exactly the regressions the channel exists to catch. The cost is that a red integration job can come from a new beta with no repository change, which is the signal to report.
+The binary is still checksum-verified on download and no cache sits in front of it, since a cache keyed on the repository's contents would keep restoring a binary the channel has moved past.
 Every unused service stays disabled because this harness's startup time and flakiness set the floor for all future CI.
 Schema lives in `migrations/` and only data in `seed.sql` because Supabase's seeding guidance keeps seed files to data.
 Declarative schema files under `supabase/schemas/` would not remove the migrations, because the CLI turns them into more migration files rather than applying them, adding a generated copy of the schema to keep in step and a diff engine between the SQL the tests depend on and the database they run against.

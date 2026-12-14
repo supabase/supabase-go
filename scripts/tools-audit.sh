@@ -2,11 +2,10 @@
 # Report where the repository's externally sourced, version-pinned tooling
 # sits against each tool's canonical origin: the GitHub Actions pins in
 # .github/workflows/, the Go tool module in tools/go, the npm tool module in
-# tools/node, the SCOWL pin in scripts/generate-non-us-spellings.sh, the
-# Supabase CLI pin in scripts/integration-test.sh and the Go consumer floor in
-# go.work. Read-only and report-only: nothing is installed or modified, an
-# available update is information rather than a failure and the exit status is
-# non-zero only when the audit itself cannot complete.
+# tools/node, the SCOWL pin in scripts/generate-non-us-spellings.sh and the Go
+# consumer floor in go.work. Read-only and report-only: nothing is installed or
+# modified, an available update is information rather than a failure and the
+# exit status is non-zero only when the audit itself cannot complete.
 # Probes live origins (GitHub tags, the Go module proxy, the npm registry,
 # go.dev), so it needs network access and sits outside
 # check-all-except-integration-tests.sh, check-all.sh and CI. Requires git,
@@ -171,18 +170,6 @@ else
   echo "         SCOWL_COMMIT=\"${newest_scowl_commit}\""
   echo "    afterwards run: ./${scowl_pin_file} && ./scripts/spell-check.sh"
   echo "    release notes: https://github.com/en-wl/wordlist/releases"
-fi
-
-echo
-echo "==> Supabase CLI pin ($(supabase_cli_pin_file))"
-pinned_cli_version="$(pinned_supabase_cli_version)"
-latest_cli_version="$(latest_supabase_cli_version)"
-if [ "${pinned_cli_version}" = "${latest_cli_version}" ]; then
-  echo "  supabase/cli ${pinned_cli_version}: ✅ current"
-else
-  echo "  supabase/cli ${pinned_cli_version}: ${highlight}${latest_cli_version} available${reset}"
-  echo "    procedure: ./scripts/upgrade-to-latest-supabase-cli.sh (DEVELOPMENT.md, 'Upgrading the pinned Supabase CLI')"
-  echo "    release notes: https://github.com/supabase/cli/releases"
 fi
 
 echo

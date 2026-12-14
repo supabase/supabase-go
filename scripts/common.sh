@@ -352,25 +352,6 @@ newest_tag_with_commit() {
     END { print tag, (peeled_commit != "" ? peeled_commit : plain_commit) }'
 }
 
-# Print the path of the script pinning the Supabase CLI for the integration
-# tests - the single source of truth for that pin: SUPABASE_CLI_VERSION plus
-# one cli_sha256 value per supported platform.
-supabase_cli_pin_file() {
-  printf '%s\n' 'scripts/integration-test.sh'
-}
-
-# Print the pinned Supabase CLI version declared in the pin file.
-pinned_supabase_cli_version() {
-  sed -nE 's/^SUPABASE_CLI_VERSION="([0-9.]+)"$/\1/p' "$(supabase_cli_pin_file)"
-}
-
-# Print the newest Supabase CLI release version, discovered from the version
-# tags on github.com/supabase/cli. Probes that live origin, so network access
-# is required.
-latest_supabase_cli_version() {
-  git ls-remote --tags https://github.com/supabase/cli 'v*' | tag_names | versions_with_prefix 'v' | newest_version
-}
-
 # Succeed when tools/node/node_modules holds the package tree that
 # tools/node/package-lock.json pins. npm records each tree it installs in
 # node_modules/.package-lock.json, and the two must list the same packages at

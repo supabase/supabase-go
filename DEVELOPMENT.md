@@ -137,8 +137,8 @@ This ensures you fix the formatting using the exact versions of tools used by ou
 The checks above need only the repository's own toolchains (Go, plus Node for the spell check). The integration tests exercise the SDK against a local Supabase stack (Postgres, PostgREST and Auth). The stack runs on the Supabase CLI's [native runtime](https://supabase.com/docs/guides/local-development/docker-and-native-runtimes). Prerequisites:
 
 - **A platform the native runtime supports**: macOS 14 or later on Apple silicon, or Linux on `amd64` or `arm64` with glibc 2.35 or later (Ubuntu 22.04 or later), as a user other than root - see Supabase's [native runtime requirements](https://supabase.com/docs/guides/local-development/docker-and-native-runtimes#native-runtime-requirements).
-- **`curl`**: The script fetches the version-pinned Supabase CLI binary from its GitHub release on first run, verifies it against a committed SHA-256 and installs it into Go's own bin directory (`$(go env GOPATH)/bin`).
-- **Network and disk on first run**: The CLI download and the stack's service archives are fetched once and cached, the archives under `~/.supabase/cache/stack`.
+- **`curl` and `jq`**: The script fetches the Supabase CLI release that the CLI's beta channel currently names from its GitHub release, verifies it against the SHA-256 in that release's `checksums.txt` and installs it into Go's own bin directory (`$(go env GOPATH)/bin`). It fetches again whenever the beta channel moves on (see [The Supabase CLI beta channel](#the-supabase-cli-beta-channel)).
+- **Network and disk on first run**: The CLI download and the stack's service archives are fetched once per version and cached, the archives under `~/.supabase/cache/stack`.
 
 ```bash
 ./scripts/integration-test.sh
@@ -251,12 +251,13 @@ This SDK is built for backend applications that will often hold the Supabase pro
 
 ## Supply-chain pinning
 
-Everything we execute from outside the repository is pinned to an immutable digest, and that applies to **both** GitHub Actions and our Go tooling - first-party included, with no exemption.
+Everything we execute from outside the repository is pinned to an immutable digest, and that applies to **both** GitHub Actions and our Go tooling - first-party included. The one deliberate exemption is the Supabase CLI behind the integration tests (see below).
 
 - **GitHub Actions:** every `uses:` is pinned to a full-length 40-character commit SHA, with the human-readable version in a trailing comment - for example `uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0`. A version tag like `@v7` is a *movable* git pointer: whoever controls it (or compromises the publisher) can re-point it at malicious code that then runs with the workflow's token and secrets. Actions have no lockfile, so the SHA is the only immutable reference. This is GitHub's own [security-hardening guidance](https://docs.github.com/en/actions/security-for-github-actions/security-guidance/security-hardening-for-github-actions) and is now enforceable as a [repository policy](https://github.blog/changelog/2025-08-15-github-actions-policy-now-supports-blocking-and-sha-pinning-actions/) (which this repo has enabled); it aligns with [SLSA](https://slsa.dev/spec/). Tools like [`pinact`](https://github.com/suzuki-shunsuke/pinact) can help you resolve tags to SHAs.
 - **Go tooling:** the linters and vuln scanners live in separate, non-published tool modules under [`tools/go/`](tools/go/), gopls, gosec and OSV-Scanner each in a module of their own whose `go.mod` says why, each pinned by checksum in its committed `go.sum` - the Go-native equivalent of a commit-SHA pin. The scripts build those exact, verified versions; nothing floats.
 - **Companion control:** do not use `pull_request_target` in any workflow with access to secrets (see the [pwn-requests advisory](https://securitylab.github.com/research/github-actions-preventing-pwn-requests/)).
 - **Node tooling:** the spell checker (cspell) is pinned the same way, one ecosystem over. Its entire dependency tree is locked by SHA-512 integrity hash in [`tools/node/package-lock.json`](tools/node/package-lock.json), the npm-native equivalent of `go.sum`, strictly used by `npm ci`.
+- **Supabase CLI (exempt):** the integration tests run whatever release the CLI's [beta channel](https://www.npmjs.com/package/supabase?activeTab=versions) names at run time, so that CLI regressions fail our pipeline before they reach a stable CLI release, as the CLI team asked of every internal project relying on the CLI. The download is still verified against the SHA-256 in that release's `checksums.txt`, and the integration job holds no secrets.
 - **Word data:** the spell check's forbidden spellings come from SCOWL, pinned in [`scripts/generate-non-us-spellings.sh`](scripts/generate-non-us-spellings.sh) to a release tag and the commit it points at. The script writes nothing unless the tag still resolves to that commit. SCOWL's README warns that its command line and database schema may still change, so a new release can need the script's query adjusting.
 
 ## Auditing tool currency
@@ -267,7 +268,7 @@ Everything pinned above goes stale by design - refreshing a pin is a deliberate,
 ./scripts/tools-audit.sh
 ```
 
-It covers the GitHub Actions pins, the Go tool modules (under [`tools/go`](tools/go/)), the npm tool module ([`tools/node`](tools/node/)), the SCOWL release behind the spell check's forbidden spellings, the pinned Supabase CLI and the Go consumer floor. It is read-only and report-only: an available update is information rather than a failure, so the script sits outside `check-all-except-integration-tests.sh`, `check-all.sh` and CI, and it probes live origins (GitHub tags, the Go module proxy, the npm registry, go.dev) so it needs network access.
+It covers the GitHub Actions pins, the Go tool modules (under [`tools/go`](tools/go/)), the npm tool module ([`tools/node`](tools/node/)), the SCOWL release behind the spell check's forbidden spellings and the Go consumer floor. The Supabase CLI is not pinned, so it is not audited (see [The Supabase CLI beta channel](#the-supabase-cli-beta-channel)). It is read-only and report-only: an available update is information rather than a failure, so the script sits outside `check-all-except-integration-tests.sh`, `check-all.sh` and CI, and it probes live origins (GitHub tags, the Go module proxy, the npm registry, go.dev) so it needs network access.
 
 The versioned runner image labels in the workflows sit outside its reach and are checked by eye when touched (`runs-on: ubuntu-26.04` - compare against [GitHub's available images](https://github.com/actions/runner-images?tab=readme-ov-file#available-images)).
 
@@ -464,16 +465,8 @@ Nothing here pins a build toolchain (we have directives that set a consumer floo
 
 Do not commit a `toolchain` line to `go.work` or a `go.mod` in response: under the default `GOTOOLCHAIN=auto` it would hoist the CI matrix's consumer version floor leg onto the newer toolchain, ending the proof that the published floor still builds, and it would be a convention change requiring a [`decisions.md`](decisions.md) entry.
 
-### Upgrading the pinned Supabase CLI
+### The Supabase CLI beta channel
 
-Integration tests run against a version-pinned Supabase CLI release, fetched and SHA-256-verified by [`scripts/integration-test.sh`](scripts/integration-test.sh) on first use. That script is the single source of truth for the pin: `SUPABASE_CLI_VERSION` plus the three `cli_sha256` values for the platforms the CLI's native runtime supports (Linux on `amd64` and `arm64`, macOS on `arm64`). A bump touches only that one file and is applied by:
+Integration tests run against the Supabase CLI release that the npm registry's `beta` dist-tag for the [`supabase`](https://www.npmjs.com/package/supabase) package names at run time, resolved, fetched and SHA-256-verified by [`scripts/integration-test.sh`](scripts/integration-test.sh). Nothing is pinned, so there is nothing to bump: CI and local runs pick up a new beta as soon as it is published.
 
-```bash
-./scripts/upgrade-to-latest-supabase-cli.sh
-```
-
-It discovers the latest release from the version tags on [supabase/cli](https://github.com/supabase/cli), fetches that release's published `checksums.txt` and rewrites `SUPABASE_CLI_VERSION` and the three `cli_sha256` values in lockstep, each checksum looked up by its archive name. It is idempotent: when the pin already matches the latest release it reports that and changes nothing. After a bump, review the [release notes](https://github.com/supabase/cli/releases) for anything affecting [`integration-testing/supabase/config.jsonc`](integration-testing/supabase/config.jsonc) and for changes to the stack backend's commands the script runs (`start`, `status --env` and `stack destroy`), since that backend is experimental. Then run the integration tests to prove the new pin fetches, verifies and starts the stack:
-
-```bash
-./scripts/integration-test.sh
-```
+When the integration tests start failing with no repository change, compare the CLI version the script prints against the last passing run, then check the [release notes](https://github.com/supabase/cli/releases) for changes to [`integration-testing/supabase/config.jsonc`](integration-testing/supabase/config.jsonc)'s schema or to the experimental stack backend's commands the script runs (`start`, `status --env` and `stack destroy`). Report a CLI regression to the [CLI team](https://github.com/supabase/cli/issues) rather than working around it, since catching it early is the reason for the beta channel.
