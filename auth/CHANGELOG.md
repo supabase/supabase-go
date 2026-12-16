@@ -5,6 +5,12 @@ All notable changes to this module will be documented in this file.
 This module is one of a number of modules defined in a multi-module repository.
 Refer to [GitHub `../DEVELOPMENT.md`](https://github.com/supabase/supabase-go/blob/main/DEVELOPMENT.md#changelogs) for further details on structure and format, and to [GitHub `../CHANGELOG.md`](https://github.com/supabase/supabase-go/blob/main/CHANGELOG.md) for sibling modules.
 
+## Unreleased
+
+### Added
+
+`WithForwardedFor` puts an IP address on a context. Each request made with that context states the address to Supabase Auth. With [IP address forwarding](https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding) turned on, Supabase Auth counts its per-IP rate limits against that address.
+
 ## `v0.1.0-alpha.8` (2026-12-09)
 
 ### Changed

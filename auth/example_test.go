@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -433,6 +434,41 @@ func findSession(request *http.Request) (*auth.Session, bool) {
 	}
 	session, ok := stored.(*auth.Session)
 	return session, ok
+}
+
+// ExampleWithForwardedFor signs users in through an HTTP endpoint. The handler takes the address
+// the request came from and puts it on the context of the sign-in. With IP address forwarding
+// turned on, Supabase Auth counts the sign-in against that address, not this application server's.
+//
+// request.RemoteAddr holds the user's address when users connect to the server directly. Behind a
+// proxy, it holds the proxy's address.
+func ExampleWithForwardedFor() {
+	client, err := auth.New("https://PROJECT_ID.supabase.co", "sb_secret_...")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	http.HandleFunc("POST /sign-in", func(writer http.ResponseWriter, request *http.Request) {
+		remote, err := netip.ParseAddrPort(request.RemoteAddr)
+		if err != nil {
+			http.Error(writer, "sign-in failed", http.StatusInternalServerError)
+			return
+		}
+		ctx := auth.WithForwardedFor(request.Context(), remote.Addr())
+
+		result, err := client.SignInWithPasswordByEmail(ctx, request.FormValue("email"), request.FormValue("password"))
+		switch {
+		case rejectedWith(err, "over_request_rate_limit"):
+			http.Error(writer, "too many attempts, try again later", http.StatusTooManyRequests)
+			return
+		case err != nil:
+			http.Error(writer, "sign-in failed", http.StatusUnauthorized)
+			return
+		}
+		keepSession(writer, result.Session())
+		writer.WriteHeader(http.StatusNoContent)
+	})
 }
 
 // ExampleSession_UpdateUser changes a signed-in user's email address through an HTTP endpoint. The

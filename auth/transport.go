@@ -39,10 +39,11 @@ func send(ctx context.Context, httpClient configuration.HTTPClient, method strin
 }
 
 // exchange executes one request to the Auth service and returns the response body and headers. The
-// request states apiVersion in the X-Supabase-Api-Version header. A payload is JSON-encoded, a nil
-// payload sends no body, a non-empty bearer carries an end user's token on the Authorization header
-// in place of the configured key, and a non-2xx answer is shaped into [*Error]. A request that gets
-// no answer fails with a [*transportError].
+// request states apiVersion in the X-Supabase-Api-Version header and the address that
+// [WithForwardedFor] put on ctx, when it is valid, in the Sb-Forwarded-For header. A payload is
+// JSON-encoded, a nil payload sends no body, a non-empty bearer carries an end user's token on the
+// Authorization header in place of the configured key, and a non-2xx answer is shaped into
+// [*Error]. A request that gets no answer fails with a [*transportError].
 func exchange(ctx context.Context, httpClient configuration.HTTPClient, method string, endpoint *url.URL, payload any, bearer string) ([]byte, http.Header, error) {
 	var requestBody io.Reader
 	if payload != nil {
@@ -64,6 +65,9 @@ func exchange(ctx context.Context, httpClient configuration.HTTPClient, method s
 		request.Header.Set("Authorization", "Bearer "+bearer)
 	}
 	request.Header.Set("X-Supabase-Api-Version", apiVersion)
+	if address, ok := forwardedFor(ctx); ok {
+		request.Header.Set("Sb-Forwarded-For", address.String())
+	}
 
 	response, err := httpClient.Do(request)
 	if err != nil {
