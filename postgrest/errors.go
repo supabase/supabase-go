@@ -27,11 +27,10 @@ const ErrMissingClient = postgrestError("client is required")
 // an [RPC] or [RPCVoid] call was created with an empty function name.
 const ErrMissingFunction = postgrestError("function name is required")
 
-// ErrMissingAccessToken is reported by an executing function, such as [Collect] or [Execute], when
-// the provider attached by [Client.WithAccessTokenProvider] or the [WithAccessTokenProvider] option
-// is nil or resolves to an empty token, at the call's first resolution or on a renewal re-ask after
-// the server rejected the sent token.
-const ErrMissingAccessToken = postgrestError("access token is required")
+// ErrMissingAccessTokenProvider is reported by an executing function, such as [Collect] or
+// [Execute], when the provider attached by [Client.WithAccessTokenProvider] or the
+// [WithAccessTokenProvider] option is nil.
+const ErrMissingAccessTokenProvider = postgrestError("access token provider is required")
 
 // ErrNoRows is wrapped by the [*Error] that answers [CollectSingle] when the query matched no row.
 const ErrNoRows = postgrestError("query matched no row")

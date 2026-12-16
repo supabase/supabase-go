@@ -26,7 +26,7 @@ import (
 // TokenResolver returns the end-user access token an exchange sends as the credentials of the
 // Bearer authentication scheme on the Authorization header. [Client.Do] calls it before the first
 // attempt and again after the server rejects a sent token with HTTP 401, propagating its error
-// verbatim as the exchange's failure. A resolver must return a non-empty token or an error.
+// verbatim as the exchange's failure. The token is sent as returned, even when empty.
 type TokenResolver func(ctx context.Context) (string, error)
 
 // Client carries the context every exchange shares - the transport, base URL, automatic-retry
@@ -136,13 +136,14 @@ type Result struct {
 // full or closed, a failed token resolution - return as errors, while any completed exchange is a
 // Result, its status code untouched.
 func (c Client) Do(ctx context.Context, r request.Request) (Result, error) {
-	var accessToken string
+	// authorization is the Authorization header's value, empty only when no resolver is attached.
+	var authorization string
 	if c.resolveToken != nil {
 		token, err := c.resolveToken(ctx)
 		if err != nil {
 			return Result{}, err
 		}
-		accessToken = token
+		authorization = "Bearer " + token
 	}
 
 	retryable := c.retry && retryableMethods[r.Method()]
@@ -153,8 +154,8 @@ func (c Client) Do(ctx context.Context, r request.Request) (Result, error) {
 			return Result{}, fmt.Errorf("postgrest: building request: %w", err)
 		}
 
-		if accessToken != "" {
-			httpRequest.Header.Set("Authorization", "Bearer "+accessToken)
+		if authorization != "" {
+			httpRequest.Header.Set("Authorization", authorization)
 		}
 		httpRequest.Header.Set("Accept", c.accept)
 
@@ -226,7 +227,7 @@ func (c Client) Do(ctx context.Context, r request.Request) (Result, error) {
 			if err != nil {
 				return Result{}, err
 			}
-			accessToken = renewed
+			authorization = "Bearer " + renewed
 			continue
 		}
 

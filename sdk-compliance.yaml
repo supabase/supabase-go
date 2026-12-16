@@ -634,7 +634,7 @@ features:
       - postgrest.WithAccessTokenProvider
     supporting_symbols:
       - core/configuration.AccessTokenProvider
-      - postgrest.ErrMissingAccessToken
+      - postgrest.ErrMissingAccessTokenProvider
   database.configuration.auto_retry:
     status: implemented
     symbols:
