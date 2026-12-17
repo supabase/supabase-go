@@ -89,9 +89,10 @@ for module in ${workspace_modules}; do
     "${toolbin}/reflectvaluecompare" ./...
     run_gosec $(module_package_dirs)
     "${toolbin}/revive" -config "${revive_config}" -set_exit_status $(module_package_dirs)
-    # Every sdkchecker analyzer but commentwidth applies to the published
-    # modules' non-test files. commentwidth runs last, across every module.
-    "${toolbin}/sdkchecker" -test=false -commentwidth=false ./...
+    # Every sdkchecker analyzer but commentwidth and linkwrap applies to the
+    # published modules' non-test files. Those two run last, across every
+    # module.
+    "${toolbin}/sdkchecker" -test=false -commentwidth=false -linkwrap=false ./...
   )
 done
 
@@ -144,19 +145,19 @@ if [ -n "${diagnostics}" ]; then
   exit 1
 fi
 
-# sdkchecker's commentwidth analyzer applies to every Go file in every module,
-# test files included, so it also visits the two modules no loop above does:
-# telemetrytest and the tool module. A module with findings does not stop the
-# check of the next, so one run reports every line.
-echo "==> repository-wide comment width check"
-comment_width_status=0
+# sdkchecker's commentwidth and linkwrap analyzers apply to every Go file in
+# every module, test files included, so they also visit the two modules no
+# loop above does: telemetrytest and the tool module. A module with findings
+# does not stop the check of the next, so one run reports every line.
+echo "==> repository-wide comment layout check"
+comment_layout_status=0
 for module in ${workspace_modules}; do
-  (cd "${module}" && "${toolbin}/sdkchecker" -commentwidth ./...) || comment_width_status=1
+  (cd "${module}" && "${toolbin}/sdkchecker" -commentwidth -linkwrap ./...) || comment_layout_status=1
 done
 for module in $(enumerate_consumer_shaped_modules) tools/go; do
-  (cd "${module}" && GOWORK=off "${toolbin}/sdkchecker" -commentwidth ./...) || comment_width_status=1
+  (cd "${module}" && GOWORK=off "${toolbin}/sdkchecker" -commentwidth -linkwrap ./...) || comment_layout_status=1
 done
-if [ "${comment_width_status}" -ne 0 ]; then
+if [ "${comment_layout_status}" -ne 0 ]; then
   exit 1
 fi
 

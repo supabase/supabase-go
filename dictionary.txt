@@ -57,6 +57,7 @@ jsonv
 jwks
 JWKSURI
 ldflags
+linkwrap
 magiclink
 mfafactor
 mistargeted
