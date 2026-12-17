@@ -100,14 +100,27 @@ func jwkSetFetch(httpClient configuration.HTTPClient, endpoint *url.URL) cache.F
 //
 // Verification establishes authenticity - the token was signed for this project, has not expired
 // and is not presented before its nbf claim allows - not authorization. Policy over claim values
-// such as audience, issuer or role stays with the caller, decided on the verified [Claims] through
-// its accessors, because those values vary legitimately per deployment: the audience is
-// configurable and third-party auth providers change the issuer, so no fixed check here fits every
-// project.
+// such as audience, issuer or role stays with the program calling GetClaims, decided on the
+// verified [Claims] through its accessors, because those values vary legitimately per deployment.
+// The audience is configurable and third-party auth providers change the issuer, so no fixed check
+// here would fit every program's needs.
+//
+// With the Supabase project's [OAuth server] on, that server also issues tokens to OAuth clients
+// (applications, third-party or the project's own) that a user has approved to act on their behalf.
+// Such a token carries the same role and audience as one from a direct sign-in to the project and
+// verifies here the same way. It names the OAuth client in its client_id claim (see
+// [token security]), which [Claims.CustomClaim] reads. A token from a direct sign-in has no
+// client_id claim. Which OAuth clients, if any, to accept a token from is up to the calling program
+// to decide in its implementation.
 //
 // Local verification does not consult the token's session, so a locally verified token passes until
-// it expires, even after the user signs out. Where a decision must reflect the session still being
-// live, use [Client.GetUser].
+// it expires, even after the user signs out. It trusts each key in the cached copy of the key set
+// until that copy is next fetched. A token signed with a key the project revokes therefore passes
+// for up to ten minutes after the revocation. The endpoint that serves the set is itself cached at
+// the edge, which adds a window of its own, as the [signing keys] guide describes. A new [Client]
+// starts with no cached copy. Where a decision must reflect the session still being live or a key
+// revoked since the last fetch, use [Client.GetUser], which the Auth server answers against its
+// current keys.
 //
 // Returned sentinel errors:
 //   - [ErrMissingJWT] when jwt is empty.
@@ -121,6 +134,10 @@ func jwkSetFetch(httpClient configuration.HTTPClient, endpoint *url.URL) cache.F
 //
 // A server-verified rejection, such as that of a token presented before its nbf claim, surfaces as
 // [*Error] with the Auth server's response, and a JWK Set discovery failure is returned wrapped.
+//
+// [OAuth server]: https://supabase.com/docs/guides/auth/oauth-server
+// [token security]: https://supabase.com/docs/guides/auth/oauth-server/token-security
+// [signing keys]: https://supabase.com/docs/guides/auth/signing-keys#public-key-discovery-and-caching
 func (c *Client) GetClaims(ctx context.Context, jwt string) (*GetClaimsResult, error) {
 	if jwt == "" {
 		return nil, ErrMissingJWT
