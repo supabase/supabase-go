@@ -16,7 +16,7 @@ replace (
 )
 
 require (
-	github.com/supabase/supabase-go v0.1.0-alpha.9
+	github.com/supabase/supabase-go v0.1.0-alpha.10
 	github.com/supabase/supabase-go/core v0.1.0-alpha.6
 	github.com/supabase/supabase-go/postgrest v0.1.0-alpha.7
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0
