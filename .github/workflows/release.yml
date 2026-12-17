@@ -1,14 +1,15 @@
 name: Release
 
-# Runs on every push to main and is a no-op unless the pushed commit declares
-# a release: a merged release PR leaves each released module's changelog with
-# a newest version heading that has no corresponding release tag yet, and
-# this workflow pushes exactly those missing tags at the pushed commit, then
-# seeds them through proxy.golang.org. Existing tags are never touched, so
-# re-running a failed run (which executes at the original commit) completes a
-# partial tag push. See RELEASING.md for the procedure and the fallbacks.
+# Pushes the release tags a merged release PR declares, then seeds them
+# through proxy.golang.org. Runs when CI completes for a push to main and
+# acts only when CI passed, at the commit CI ran on. An ordinary merge
+# declares no release, so its run tags nothing. A tag that exists is left
+# alone, so a re-run after a failure pushes only the tags still missing. See
+# RELEASING.md for the procedure and the fallbacks.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
 
 concurrency:
@@ -22,6 +23,16 @@ permissions:
 # ci.yml. Thus bumped deliberately, like every other pin (see decisions.md).
 jobs:
   release-tags:
+
+    # In concert with the root `on:workflow_run` configuration:
+    # - Never tags a commit CI failed on.
+    # - Never runs for a pull request's CI run. The `branches` filter above
+    #   matches by branch name alone, so a pull request from a branch named
+    #   main would otherwise get through.
+    if: >-
+      github.event.workflow_run.conclusion == 'success'
+      && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+
     runs-on: ubuntu-26.04
     permissions:
       # Pushing tags needs write access to repository contents. The checkout
@@ -30,7 +41,11 @@ jobs:
     outputs:
       tags: ${{ steps.tags.outputs.tags }}
     steps:
+      # Under workflow_run the default ref is the tip of main, which may have
+      # moved on since CI ran. The commit to tag is the one CI passed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       # The scripts call `go work edit` / `go mod edit` (jq is part of the
       # runner image). Tagging is our own environment, so it tracks stable.
@@ -58,6 +73,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       # The scripts read go.work and download through the go tool (jq is
       # part of the runner image). Seeding is our own environment, so it

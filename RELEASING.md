@@ -70,9 +70,9 @@ Tag pushes order themselves: the workflow derives dependency order from the sibl
 
 5. :technologist: Merge.
 
-6. :robot: The Release workflow runs on the landing commit, finds each released module's newest declared version untagged and pushes the missing release tags in dependency order.
+6. :robot: Once CI has passed on the landing commit, the Release workflow runs at it, finds each released module's newest declared version untagged and pushes the missing release tags in dependency order.
    Its run summary lists what it tagged - or states plainly that it detected no release, which is what every ordinary merge to `main` shows.
-   If the run fails or its summary surprises you, see [Troubleshooting](#troubleshooting).
+   If CI fails on the landing commit the Release run is skipped, and if the run fails or its summary surprises you, see [Troubleshooting](#troubleshooting).
 
 7. :robot: The run then verifies the tagged content, pulls it through proxy.golang.org - **the point of no return** - and fails unless the proxy serves exactly what GitHub serves, reporting the outcome and the hash lines on its summary page.
    Expect twenty minutes or so: the proxy answers 404 for freshly tagged versions for a while, and the run retries for up to two hours before giving up (see [Troubleshooting](#troubleshooting)).
@@ -154,6 +154,7 @@ Transient causes - a dropped connection, a runner lost mid-job - need nothing mo
 ### The workflow never started
 
 State: the Actions tab shows no Release run for the landing commit, so no tags have been pushed.
+CI has completed for the commit, so the run is not merely waiting for it.
 The usual cause is a GitHub platform incident (check GitHub's status page) delaying or, rarely, dropping the push event.
 
 Preferred fix: wait for the GitHub incident to resolve.
@@ -170,6 +171,17 @@ git checkout <landing-commit>
 ```
 
 If GitHub recovers and no run ever appears, the push event was dropped and will not replay: use the same three commands.
+
+### CI failed on the landing commit
+
+State: the Actions tab shows a Release run for the landing commit with every job skipped, beside a failed CI run, so no tags have been pushed.
+The Release workflow runs on CI's completion and pushes tags only when CI passed.
+
+Fix for a transient failure: open the CI run and choose "Re-run failed jobs".
+When the re-run passes, a new Release run starts at the same commit and pushes the tags.
+
+Fix for a genuine failure: land the fix on `main` through an ordinary PR.
+The landing commit still declares the release, so the Release run for the fix's landing commit pushes the tags, which then point at the fixed commit - the content a consumer should get.
 
 ### The script stopped at a stale local tag
 

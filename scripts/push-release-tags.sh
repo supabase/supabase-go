@@ -6,8 +6,8 @@
 # sibling requirement is still untagged. Existing tags are left alone, so
 # re-running at the same commit pushes exactly the tags still missing and an
 # ordinary (non-release) commit is a no-op. The Release workflow runs
-# this on every push to main; run it locally from a clean checkout of the
-# release commit as the fallback (see RELEASING.md).
+# this once CI has passed on a push to main; run it locally from a clean
+# checkout of the release commit as the fallback (see RELEASING.md).
 set -euo pipefail
 
 source "$(dirname "$0")/common.sh"
