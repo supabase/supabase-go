@@ -17,7 +17,7 @@ ignore (
 )
 
 require (
-	github.com/supabase/supabase-go/auth v0.1.0-alpha.8
+	github.com/supabase/supabase-go/auth v0.1.0-alpha.9
 	github.com/supabase/supabase-go/core v0.1.0-alpha.6
-	github.com/supabase/supabase-go/postgrest v0.1.0-alpha.6
+	github.com/supabase/supabase-go/postgrest v0.1.0-alpha.7
 )
