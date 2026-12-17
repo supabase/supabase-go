@@ -576,8 +576,8 @@ func ExampleClient_SessionFromStore() {
 // trusted.
 //
 // The job could set Password too, and the user could then sign in at once. Security practice keeps
-// anyone but the user from choosing their password, as the [OWASP Application Security Verification
-// Standard] sets out, for reasons such as:
+// anyone but the user from choosing their password, as the
+// [OWASP Application Security Verification Standard] sets out, for reasons such as:
 //   - a password the job sets is known to more than its user
 //   - it stays the account's password until the user thinks to change it
 //

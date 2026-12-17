@@ -27,6 +27,8 @@ When a comment's text wraps, fill each line with as many whole words as fit with
 
 A spaced dash never starts a line, where it would read as a list item. Where one would, the word before it moves to the next line with it.
 
+A bracketed span, whether a doc link such as `[Client.GetUser]` or a link such as `[signing keys]`, never breaks across lines. Where it would, the whole span moves to the next line and the line before it ends short.
+
 ## Supabase Writing Skill
 
 Defines the writing style to use, sometimes referred to as the "Supabase voice".
