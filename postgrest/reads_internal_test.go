@@ -734,8 +734,8 @@ func TestExecuteRenewalReSendsUnchangedToken(t *testing.T) {
 	}
 }
 
-// TestExecuteRenewalProviderFailureFailsCall proves a failing renewal ends the call: an error is
-// wrapped and matchable, an empty token surfaces ErrMissingAccessToken, and neither re-sends.
+// TestExecuteRenewalProviderFailureFailsCall proves a failing renewal ends the call: the provider's
+// error is wrapped and matchable, and nothing is re-sent.
 func TestExecuteRenewalProviderFailureFailsCall(t *testing.T) {
 	t.Run("a renewal error fails the call wrapped", func(t *testing.T) {
 		server, headers := recordingScriptedServer(t, unauthorized)
@@ -760,28 +760,6 @@ func TestExecuteRenewalProviderFailureFailsCall(t *testing.T) {
 		}
 		if got := len(*headers); got != 1 {
 			t.Errorf("requests = %d, want 1 (the failing renewal precedes any re-send)", got)
-		}
-	})
-
-	t.Run("a renewal empty token fails with ErrMissingAccessToken", func(t *testing.T) {
-		server, headers := recordingScriptedServer(t, unauthorized)
-		calls := 0
-		provider := func(context.Context) (string, error) {
-			calls++
-			if calls == 1 {
-				return "token-1", nil
-			}
-			return "", nil
-		}
-		base, _ := newRetryTestClient(t, server.URL)
-		client := base.WithAccessTokenProvider(provider)
-
-		_, _, err := Collect(t.Context(), client, From[map[string]any]("instruments"))
-		if !errors.Is(err, ErrMissingAccessToken) {
-			t.Fatalf("errors.Is(err, ErrMissingAccessToken) = false, want true: %v", err)
-		}
-		if got := len(*headers); got != 1 {
-			t.Errorf("requests = %d, want 1", got)
 		}
 	})
 }

@@ -16,6 +16,8 @@ Aligns how our automatic retries wait between attempts with the [cross-SDK autom
 - a `Retry-After` over 30 seconds now stops the retries and the read fails with that response, where before the client waited the full time and retried
 - a read whose context ends during the wait after a transport failure now fails with the context's error, where before it failed with the transport failure
 
+Aligns `Client.WithAccessTokenProvider` and the `WithAccessTokenProvider` option with the [cross-SDK per-request access token spec](https://github.com/supabase/sdk/blob/74b4880b0e6bea34f16d0dcffbeef1cef6f45ab6/packages/capability-matrix/specs/database/configuration/access_token.md) for the `database.configuration.access_token` capability. An empty token is now sent as given, where before the call failed with `ErrMissingAccessToken`. That error is also now renamed to `ErrMissingAccessTokenProvider`.
+
 ## `v0.1.0-alpha.6` (2026-12-09)
 
 ### Fixed

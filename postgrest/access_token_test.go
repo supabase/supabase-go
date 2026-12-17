@@ -240,9 +240,9 @@ func TestWithAccessTokenProviderOptionReplacesClientProvider(t *testing.T) {
 	})
 }
 
-// TestWithAccessTokenProviderFailsClosed proves a nil provider or an empty resolution fails the
-// call with ErrMissingAccessToken before any I/O, through either layer, and that an explicit
-// per-read attachment never falls back to the client's provider.
+// TestWithAccessTokenProviderFailsClosed proves a nil provider fails the call with
+// ErrMissingAccessTokenProvider before any I/O, through either layer, and that an explicit per-read
+// attachment never falls back to the client's provider.
 func TestWithAccessTokenProviderFailsClosed(t *testing.T) {
 	testCases := []struct {
 		name string
@@ -271,28 +271,6 @@ func TestWithAccessTokenProviderFailsClosed(t *testing.T) {
 				return err
 			},
 		},
-		{
-			name: "empty resolution via Collect",
-			call: func(t *testing.T, client *postgrest.Client) error {
-				t.Helper()
-				_, _, err := postgrest.Collect(
-					t.Context(), client.WithAccessTokenProvider(constantToken("")),
-					postgrest.From[map[string]any]("instruments"),
-				)
-				return err
-			},
-		},
-		{
-			name: "empty resolution via Execute",
-			call: func(t *testing.T, client *postgrest.Client) error {
-				t.Helper()
-				_, err := postgrest.Execute(
-					t.Context(), client.WithAccessTokenProvider(constantToken("")),
-					postgrest.From[map[string]any]("instruments").Insert(map[string]any{"name": "viola"}),
-				)
-				return err
-			},
-		},
 	}
 
 	for _, testCase := range testCases {
@@ -301,13 +279,28 @@ func TestWithAccessTokenProviderFailsClosed(t *testing.T) {
 			client := newClient(t, server.URL)
 
 			err := testCase.call(t, client)
-			if !errors.Is(err, postgrest.ErrMissingAccessToken) {
-				t.Fatalf("errors.Is(err, ErrMissingAccessToken) = false, want true: %v", err)
+			if !errors.Is(err, postgrest.ErrMissingAccessTokenProvider) {
+				t.Fatalf("errors.Is(err, ErrMissingAccessTokenProvider) = false, want true: %v", err)
 			}
 			if got := len(recorder.all()); got != 0 {
 				t.Errorf("requests = %d, want 0 (fail closed before any I/O)", got)
 			}
 		})
+	}
+}
+
+// TestWithAccessTokenProviderSendsEmptyToken proves an empty resolved token is sent like any other:
+// the request carries the Bearer scheme with no credential.
+func TestWithAccessTokenProviderSendsEmptyToken(t *testing.T) {
+	server, recorder := newRecordingServer(t)
+	client := newClient(t, server.URL).WithAccessTokenProvider(constantToken(""))
+
+	if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	// net/http writes a header's value without its trailing space.
+	if got := recorder.only(t).Get("Authorization"); got != "Bearer" {
+		t.Errorf("Authorization = %q, want %q", got, "Bearer")
 	}
 }
 
