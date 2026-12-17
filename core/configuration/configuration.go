@@ -36,7 +36,7 @@ const (
 
 // Configuration holds the resolved settings shared across the SDK: the project base URL, the API
 // key, the HTTP client whose transport injects authentication and global headers on every request,
-// and the logger that receives that transport's log emissions.
+// and the logger that receives the SDK's log emissions.
 //
 // A Configuration is created with [New] and is safe for concurrent use by multiple goroutines once
 // constructed. Its zero value is not usable, so always build it through [New].
@@ -101,6 +101,10 @@ func WithHeader(key, value string) Option {
 //     time does
 //   - canceled, when the request's context is canceled
 //   - other, for any other failure
+//
+// Above debug, the SDK emits only for a failure that reaches no caller, at [slog.LevelError]. When
+// a listener added to an auth session panics, the SDK recovers the panic and emits once, carrying
+// the name of the event the listener was handling, the value it panicked with and the stack trace.
 func WithLogger(logger *slog.Logger) Option {
 	return func(c *Configuration) {
 		if logger != nil {
