@@ -13,7 +13,8 @@ api_coverage: full
 # they take, the root client's domain accessors, the builder spine every query
 # rides, the shared HTTP error and response metadata shapes and the Range
 # value family accepted across the range-aware filters. Types tied to exactly
-# one feature are registered with that feature below instead.
+# one feature are registered with that feature below instead. The list also
+# holds the symbols of behavior that no capability in the registry defines.
 supporting_symbols:
   - auth.Admin
   - auth.Client
@@ -91,6 +92,7 @@ supporting_symbols:
   - auth.UserAttributes.PhoneConfirm
   - auth.UserAttributes.Role
   - auth.UserAttributes.UserMetadata
+  - auth.WithForwardedFor
   - core.ModulePath
   - core.ModulePathAuth
   - core.ModulePathPostgrest

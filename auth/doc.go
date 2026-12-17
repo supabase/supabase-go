@@ -56,7 +56,20 @@
 // A program that signs users in builds its Client with the project's publishable key. Registration
 // and sign-in need no other key, and each Session authenticates its own calls with the user's
 // access token. The secret key bypasses Row Level Security, so keep it out of any program that does
-// not need [Client.Admin]. A program that needs both builds two Clients, one per key.
+// not need [Client.Admin] or [WithForwardedFor]. A program that needs both keys builds two Clients,
+// one per key.
+//
+// Supabase Auth counts several of its [rate limits] by IP address. A server application implemented
+// in Go using this SDK that calls Supabase Auth while handling the requests it receives makes every
+// call from its own address, so those calls all count against a single limit. [WithForwardedFor]
+// puts the address of the inbound requestor (the "end user") on the context of the outbound
+// request. Then, each call made with that context includes it in the Sb-Forwarded-For header.
+// Supabase Auth counts these calls against that address when the project has
+// [IP address forwarding] turned on and the Client holds the secret key.
+//
+// A project can turn on [CAPTCHA protection] for sign-ups, sign-ins and one-time codes. Supabase
+// Auth skips that check on a request made with the secret key. A server that signs users in with
+// the secret key must check each CAPTCHA response itself.
 //
 // [Client.Admin] is the project's administration surface - creating, fetching, updating, listing,
 // inviting and deleting users, minting the action links their email flows carry, revoking their
@@ -80,4 +93,7 @@
 // [JWT]: https://supabase.com/docs/guides/auth/jwts
 // [Authorization header]: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Authorization
 // [signing keys]: https://supabase.com/docs/guides/auth/signing-keys
+// [rate limits]: https://supabase.com/docs/guides/auth/rate-limits
+// [IP address forwarding]: https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding
+// [CAPTCHA protection]: https://supabase.com/docs/guides/auth/auth-captcha
 package auth

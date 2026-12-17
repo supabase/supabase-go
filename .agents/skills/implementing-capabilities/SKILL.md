@@ -16,3 +16,11 @@ The conventions in this repository win for local matters such as commands, layou
 A `note` in `sdk-compliance.yaml` says only what this SDK does not do of a capability the spec defines, never what the spec or the SDK's own docs already say, so an `implemented` entry carries none.
 
 The Go shape of the surface a capability adds is the `designing-public-interfaces` skill's territory.
+
+## Capabilities Unique to this SDK
+
+Capability ids are only ever defined by the upstream registry in `supabase/sdk`.
+Public symbols whose behavior is not described by any capability in that upstream registry must never have a capability id made up or otherwise hallucinated here,
+instead they should be listed under `supporting_symbols`, counting them toward coverage without claiming a capability.
+
+In a subsequent iteration, once the registry defines a capability aligning with those public symbols, those symbols should move to that capability's `symbols`.
