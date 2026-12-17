@@ -20,7 +20,9 @@
 # the release needs: one 'Upgrades X from version Y to version Z.' bullet per
 # upgraded sibling and nothing more. The sibling's own changelog carries the
 # substance, deliberately not repeated here, so readers (human or AI) follow
-# the reference instead of trusting a copy.
+# the reference instead of trusting a copy. That section is committed on its
+# own, immediately before the module's prepare commit, so the commits of one
+# module's release sit together and name only versions already prepared.
 #
 # Unlike scripts/prepare-release.sh - which this script drives once per
 # released module, in dependency order - this script DOES commit.
@@ -318,59 +320,52 @@ case "${reply}" in
     ;;
 esac
 
-# --- write the dependency-upgrade changelogs ---------------------------------
-
-# One commit for all of them, ahead of the prepare sequence, because
-# prepare-release.sh (rightly) refuses a dirty tree.
-upgraded_changelogs=()
-for module in "${ordered_modules[@]}"; do
-  in_list "${module}" "${direct_modules[@]}" && continue
-  section_file="$(mktemp)"
-  {
-    echo '## Unreleased'
-    echo
-    echo '### Changed'
-    echo
-    while read -r dependency dependency_current; do
-      in_list "${dependency}" "${release_modules[@]}" || continue
-      if [ "${dependency_current}" = "${zero_pseudo_version}" ]; then
-        echo "- Upgrades \`${dependency}\` to \`$(chosen_version "${dependency}")\`."
-      else
-        echo "- Upgrades \`${dependency}\` from \`${dependency_current}\` to \`$(chosen_version "${dependency}")\`."
-      fi
-    done < <(sibling_requires_of "${module}")
-  } > "${section_file}"
-
-  changelog="${module}/CHANGELOG.md"
-  awk -v section_file="${section_file}" '
-    !inserted && /^## / {
-      while ((getline line < section_file) > 0) print line
-      print ""
-      inserted = 1
-    }
-    { print }
-  ' "${changelog}" > "${changelog}.tmp"
-  mv "${changelog}.tmp" "${changelog}"
-  rm -f "${section_file}"
-
-  if [ "$(grep -cx '## Unreleased' "${changelog}")" -ne 1 ]; then
-    echo "Writing the upgrade section left ${changelog} without exactly one '## Unreleased' heading; inspect the file." >&2
-    exit 1
-  fi
-  echo "==> wrote dependency-upgrade entries to ${changelog}"
-  upgraded_changelogs+=("${changelog}")
-done
-
-if [ "${#upgraded_changelogs[@]}" -gt 0 ]; then
-  git add -- "${upgraded_changelogs[@]}"
-  git commit --quiet --message="Add dependency upgrade changelog entries for the release."
-  echo "==> committed: Add dependency upgrade changelog entries for the release."
-fi
-
 # --- prepare each module, committing as the manual procedure instructs --------
 
+# A module released only to carry upgrades first gets the changelog section
+# prepare-release.sh demands, committed on its own since that script refuses a
+# dirty tree. It sits immediately before the module's prepare commit and after
+# the prepare commits of every sibling its bullets name.
 for module in "${ordered_modules[@]}"; do
   new_version="$(chosen_version "${module}")"
+  release_tag="$(release_tag_for "${module}" "${new_version}")"
+
+  if ! in_list "${module}" "${direct_modules[@]}"; then
+    changelog="${module}/CHANGELOG.md"
+    section_file="$(mktemp)"
+    {
+      echo '## Unreleased'
+      echo
+      echo '### Changed'
+      echo
+      while read -r dependency dependency_current; do
+        in_list "${dependency}" "${release_modules[@]}" || continue
+        if [ "${dependency_current}" = "${zero_pseudo_version}" ]; then
+          echo "- Upgrades \`${dependency}\` to \`$(chosen_version "${dependency}")\`."
+        else
+          echo "- Upgrades \`${dependency}\` from \`${dependency_current}\` to \`$(chosen_version "${dependency}")\`."
+        fi
+      done < <(sibling_requires_of "${module}")
+    } > "${section_file}"
+    awk -v section_file="${section_file}" '
+      !inserted && /^## / {
+        while ((getline line < section_file) > 0) print line
+        print ""
+        inserted = 1
+      }
+      { print }
+    ' "${changelog}" > "${changelog}.tmp"
+    mv "${changelog}.tmp" "${changelog}"
+    rm -f "${section_file}"
+    if [ "$(grep -cx '## Unreleased' "${changelog}")" -ne 1 ]; then
+      echo "Writing the upgrade section left ${changelog} without exactly one '## Unreleased' heading; inspect the file." >&2
+      exit 1
+    fi
+    git add -- "${changelog}"
+    git commit --quiet --message="Add dependency upgrade changelog entries for release ${release_tag}."
+    echo "==> committed: Add dependency upgrade changelog entries for release ${release_tag}."
+  fi
+
   pin_arguments=()
   while read -r dependency dependency_current; do
     if in_list "${dependency}" "${release_modules[@]}"; then
@@ -386,7 +381,6 @@ for module in "${ordered_modules[@]}"; do
   PREPARE_RELEASE_SUPPRESS_NEXT_STEPS=1 \
     ./scripts/prepare-release.sh "${module}" "${new_version}" ${pin_arguments[@]+"${pin_arguments[@]}"}
   git add -- $(prepared_release_paths "${module}")
-  release_tag="$(release_tag_for "${module}" "${new_version}")"
   git commit --quiet --message="Prepare release ${release_tag}."
   echo "==> committed: Prepare release ${release_tag}."
 done
