@@ -71,7 +71,6 @@ jobs:
           echo "tags=${tags//$'\n'/ }" >> "$GITHUB_OUTPUT"
 
   seed-release:
-    name: Seed ${{ needs.release-tags.outputs.tags }}
     needs: release-tags
     if: needs.release-tags.outputs.tags != ''
     runs-on: ubuntu-26.04
