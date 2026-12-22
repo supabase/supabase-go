@@ -477,8 +477,8 @@ func ExampleRPCVoid() {
 // ExampleClient_WithAccessTokenProvider demonstrates acting for a signed-in end user: the derived
 // client resolves and sends the user's access token so the database applies that user's Row Level
 // Security policies, while the base client keeps authenticating with the project API key alone. A
-// token already in hand rides a constant provider, as here; a rotating token would be read from
-// wherever the application keeps it current.
+// token the program received attaches through configuration.NewAccessTokenProvider, as here, and a
+// token the program refreshes comes from a provider that returns the current one.
 func ExampleClient_WithAccessTokenProvider() {
 	type PracticeLog struct {
 		Piece   string `json:"piece"`
@@ -492,9 +492,7 @@ func ExampleClient_WithAccessTokenProvider() {
 	}
 
 	accessToken := "END_USER_ACCESS_TOKEN"
-	userClient := client.WithAccessTokenProvider(
-		func(context.Context) (string, error) { return accessToken, nil },
-	)
+	userClient := client.WithAccessTokenProvider(configuration.NewAccessTokenProvider(accessToken))
 	logs, _, err := postgrest.Collect(
 		context.Background(),
 		userClient,

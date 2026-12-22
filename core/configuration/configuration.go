@@ -185,6 +185,13 @@ type HTTPClient interface {
 // to the project key's own role.
 type AccessTokenProvider func(ctx context.Context) (string, error)
 
+// NewAccessTokenProvider returns an [AccessTokenProvider] that resolves to accessToken on every
+// call. Use it to serve a constant token value that the program received rather than one it
+// refreshes, such as the bearer token of an inbound HTTP request.
+func NewAccessTokenProvider(accessToken string) AccessTokenProvider {
+	return func(context.Context) (string, error) { return accessToken, nil }
+}
+
 // Retry reports whether automatic retries are enabled for this project's clients.
 func (c *Configuration) Retry() bool {
 	return c.retry

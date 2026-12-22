@@ -87,3 +87,15 @@ func TestConfiguration_BaseURLReturnsCopy(t *testing.T) {
 		t.Errorf("BaseURL mutation leaked into the Configuration: Path = %q, want empty", got)
 	}
 }
+
+// TestNewAccessTokenProviderResolvesToTheToken pins that the provider resolves to the given token
+// on every call and never fails.
+func TestNewAccessTokenProviderResolvesToTheToken(t *testing.T) {
+	const want = "END_USER_JWT"
+	provider := configuration.NewAccessTokenProvider(want)
+	for range 2 {
+		if got, err := provider(t.Context()); got != want || err != nil {
+			t.Errorf("provider() = (%q, %v), want (%q, nil)", got, err, want)
+		}
+	}
+}
