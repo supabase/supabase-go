@@ -57,8 +57,6 @@ type Query[Row any] interface {
 //   - [ErrMissingClient], when client is nil. No I/O is performed in this case.
 //   - [ErrMissingTable], when the builder was created with an empty table name. No I/O is performed
 //     in this case.
-//   - [ErrMissingAccessTokenProvider], when an attached access-token provider is nil. No I/O is
-//     performed in this case.
 //   - an attached [configuration.AccessTokenProvider]'s own error, wrapped - before any I/O at the
 //     call's first resolution, or on a renewal re-ask after the server rejected the sent token.
 //   - a wrapped transport or decoding failure.
@@ -301,11 +299,11 @@ func WithRetry(enabled bool) Option {
 // this call alone it replaces a provider attached by [Client.WithAccessTokenProvider], which is
 // then not invoked, and a later WithAccessTokenProvider replaces an earlier one. The project API
 // key continues to travel on the apikey header. A resolved token the server rejects is renewed and
-// re-sent as documented on [Client]. A nil provider fails the call with
-// [ErrMissingAccessTokenProvider].
+// re-sent as documented on [Client]. It panics when provider is nil.
 func WithAccessTokenProvider(provider configuration.AccessTokenProvider) Option {
+	resolver := tokenResolver(provider)
 	return func(settings *readSettings) {
-		settings.exchange = settings.exchange.WithTokenResolver(tokenResolver(provider))
+		settings.exchange = settings.exchange.WithTokenResolver(resolver)
 	}
 }
 

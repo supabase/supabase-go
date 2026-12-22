@@ -10,7 +10,7 @@ import (
 )
 
 // postgrestError is a string-backed error type. Its values can be declared as compile-time
-// constants, are matched with [errors.Is] and cannot be minted outside this package.
+// constants and matched with [errors.Is].
 type postgrestError string
 
 func (e postgrestError) Error() string { return "postgrest: " + string(e) }
@@ -26,11 +26,6 @@ const ErrMissingClient = postgrestError("client is required")
 // ErrMissingFunction is reported by an executing function, such as [Execute] or [CollectRaw], when
 // an [RPC] or [RPCVoid] call was created with an empty function name.
 const ErrMissingFunction = postgrestError("function name is required")
-
-// ErrMissingAccessTokenProvider is reported by an executing function, such as [Collect] or
-// [Execute], when the provider attached by [Client.WithAccessTokenProvider] or the
-// [WithAccessTokenProvider] option is nil.
-const ErrMissingAccessTokenProvider = postgrestError("access token provider is required")
 
 // ErrNoRows is wrapped by the [*Error] that answers [CollectSingle] when the query matched no row.
 const ErrNoRows = postgrestError("query matched no row")

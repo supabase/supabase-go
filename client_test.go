@@ -58,7 +58,7 @@ func (stampingTransport) RoundTrip(request *http.Request) (*http.Response, error
 
 // TestInjectedTransportReceivesCallContext pins the trace-propagation contract the sdk-compliance
 // manifest claims: every call's context reaches the transport injected through WithHTTPClient, and
-// headers stamped there reach the wire, through both composed domains of one root client. This is
+// headers stamped there reach the wire, through every composed domain of one root client. This is
 // exactly what an OpenTelemetry otelhttp transport does - read the active span from the request
 // context, write the traceparent header - simulated here without the dependency so the guarantee
 // stays pinned in the unit tests.
@@ -92,8 +92,11 @@ func TestInjectedTransportReceivesCallContext(t *testing.T) {
 	if _, err := client.Auth().GetUser(ctx, "END_USER_JWT"); err != nil {
 		t.Fatalf("GetUser through Auth(): %v", err)
 	}
+	if _, err := client.Storage().ListBuckets(ctx); err != nil {
+		t.Fatalf("ListBuckets through Storage(): %v", err)
+	}
 
-	for _, path := range []string{"/rest/v1/instruments", "/auth/v1/user"} {
+	for _, path := range []string{"/rest/v1/instruments", "/auth/v1/user", "/storage/v1/bucket"} {
 		if got := received[path]; got != "SOME-MARKER" {
 			t.Errorf("traceparent on %s = %q, want the stamped marker", path, got)
 		}

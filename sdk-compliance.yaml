@@ -97,6 +97,7 @@ supporting_symbols:
   - core.ModulePathAuth
   - core.ModulePathPostgrest
   - core.ModulePathRoot
+  - core.ModulePathStorage
   - core/configuration.Configuration
   - core/configuration.Configuration.BaseURL
   - core/configuration.Configuration.HTTPClient
@@ -146,9 +147,16 @@ supporting_symbols:
   - postgrest.Response
   - postgrest.Response.Count
   - postgrest.Response.HTTPStatus
+  - storage.Client
+  - storage.Client.WithAccessTokenProvider
+  - storage.ErrDotSegment
+  - storage.ErrMissingBucketID
+  - storage.New
+  - storage.NewFromConfiguration
   - supabase.Client
   - supabase.Client.Auth
   - supabase.Client.Database
+  - supabase.Client.Storage
   - supabase.New
 
 features:
@@ -635,7 +643,6 @@ features:
     supporting_symbols:
       - core/configuration.AccessTokenProvider
       - core/configuration.NewAccessTokenProvider
-      - postgrest.ErrMissingAccessTokenProvider
   database.configuration.auto_retry:
     status: implemented
     symbols:
@@ -911,3 +918,33 @@ features:
     supporting_symbols:
       - postgrest.ErrNoRows
       - postgrest.ErrTooManyRows
+  storage.errors.error_codes:
+    status: implemented
+    symbols:
+      - storage.Error
+    supporting_symbols:
+      - storage.Error.Error
+      - storage.Error.HTTPError
+      - storage.Error.ServiceStatus
+  storage.file_buckets.get_bucket:
+    status: implemented
+    symbols:
+      - storage.Client.GetBucket
+    supporting_symbols:
+      - storage.Bucket
+      - storage.Bucket.AllowedMIMETypes
+      - storage.Bucket.CreatedAt
+      - storage.Bucket.FileSizeLimit
+      - storage.Bucket.ID
+      - storage.Bucket.IsPublic
+      - storage.Bucket.Name
+      - storage.Bucket.UpdatedAt
+      - storage.GetBucketResult
+      - storage.GetBucketResult.Bucket
+  storage.file_buckets.list_file_buckets:
+    status: implemented
+    symbols:
+      - storage.Client.ListBuckets
+    supporting_symbols:
+      - storage.ListBucketsResult
+      - storage.ListBucketsResult.Buckets

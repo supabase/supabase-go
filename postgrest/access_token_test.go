@@ -234,51 +234,46 @@ func TestWithAccessTokenProviderOptionReplacesClientProvider(t *testing.T) {
 	})
 }
 
-// TestWithAccessTokenProviderFailsClosed proves a nil provider fails the call with
-// ErrMissingAccessTokenProvider before any I/O, through either layer, and that an explicit per-read
-// attachment never falls back to the client's provider.
+// TestWithAccessTokenProviderFailsClosed proves a per-read provider that fails ends the call with
+// its error before any I/O, never falling back to the provider of the client it was given.
 func TestWithAccessTokenProviderFailsClosed(t *testing.T) {
-	testCases := []struct {
-		name string
-		call func(t *testing.T, client *postgrest.Client) error
-	}{
-		{
-			name: "nil provider at the client",
-			call: func(t *testing.T, client *postgrest.Client) error {
-				t.Helper()
-				_, _, err := postgrest.Collect(
-					t.Context(), client.WithAccessTokenProvider(nil),
-					postgrest.From[map[string]any]("instruments"),
-				)
-				return err
-			},
-		},
-		{
-			name: "nil provider as an option over a valid client provider",
-			call: func(t *testing.T, client *postgrest.Client) error {
-				t.Helper()
-				_, _, err := postgrest.Collect(
-					t.Context(), client.WithAccessTokenProvider(configuration.NewAccessTokenProvider("client-token")),
-					postgrest.From[map[string]any]("instruments"),
-					postgrest.WithAccessTokenProvider(nil),
-				)
-				return err
-			},
-		},
-	}
+	server, recorder := newRecordingServer(t)
+	sentinel := errors.New("token vend failed")
+	client := newClient(t, server.URL).WithAccessTokenProvider(configuration.NewAccessTokenProvider("client-token"))
 
+	_, _, err := postgrest.Collect(
+		t.Context(), client,
+		postgrest.From[map[string]any]("instruments"),
+		postgrest.WithAccessTokenProvider(func(context.Context) (string, error) { return "", sentinel }),
+	)
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("errors.Is(err, sentinel) = false, want true: %v", err)
+	}
+	if got := len(recorder.all()); got != 0 {
+		t.Errorf("requests = %d, want 0 (fail closed before any I/O)", got)
+	}
+}
+
+// TestWithAccessTokenProviderPanicsOnNil proves a nil provider panics where it is passed, at the
+// client and as an option.
+func TestWithAccessTokenProviderPanicsOnNil(t *testing.T) {
+	client := newClient(t, "https://PROJECT_ID.supabase.co")
+	testCases := []struct {
+		name   string
+		attach func()
+	}{
+		{name: "at the client", attach: func() { _ = client.WithAccessTokenProvider(nil) }},
+		{name: "as an option", attach: func() { _ = postgrest.WithAccessTokenProvider(nil) }},
+	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			server, recorder := newRecordingServer(t)
-			client := newClient(t, server.URL)
-
-			err := testCase.call(t, client)
-			if !errors.Is(err, postgrest.ErrMissingAccessTokenProvider) {
-				t.Fatalf("errors.Is(err, ErrMissingAccessTokenProvider) = false, want true: %v", err)
-			}
-			if got := len(recorder.all()); got != 0 {
-				t.Errorf("requests = %d, want 0 (fail closed before any I/O)", got)
-			}
+			const want = "postgrest: nil access token provider"
+			defer func() {
+				if recovered := recover(); recovered != want {
+					t.Errorf("recover() = %v, want %q", recovered, want)
+				}
+			}()
+			testCase.attach()
 		})
 	}
 }

@@ -13,6 +13,7 @@ go 1.26
 require (
 	github.com/supabase/supabase-go v1.999.1-fabricated
 	github.com/supabase/supabase-go/postgrest v1.999.2-fabricated
+	github.com/supabase/supabase-go/storage v1.999.3-fabricated
 )
 
 require (
@@ -25,4 +26,5 @@ replace (
 	github.com/supabase/supabase-go/auth => ../auth
 	github.com/supabase/supabase-go/core => ../core
 	github.com/supabase/supabase-go/postgrest => ../postgrest
+	github.com/supabase/supabase-go/storage => ../storage
 )
