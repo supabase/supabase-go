@@ -18,4 +18,7 @@ func TestNewWiresHandles(t *testing.T) {
 	if client.auth == nil {
 		t.Error("auth handle was not wired")
 	}
+	if client.storage == nil {
+		t.Error("storage handle was not wired")
+	}
 }

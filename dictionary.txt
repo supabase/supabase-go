@@ -102,6 +102,7 @@ SQLSTATE
 staticcheck
 stdlib
 stdouttrace
+storagetest
 stylecheck
 subtest
 supabase

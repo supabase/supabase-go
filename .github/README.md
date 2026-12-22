@@ -13,8 +13,9 @@ The official Supabase SDK for Go. This is a multi-module monorepo, currently in 
 | [`github.com/supabase/supabase-go/core`](../core/) | Shared configuration, functional options and the HTTP pipeline |
 | [`github.com/supabase/supabase-go/auth`](../auth/) | Auth client for server-side JWT verification, user sign-up and sign-in, sessions and project administration |
 | [`github.com/supabase/supabase-go/postgrest`](../postgrest/) | Database (PostgREST) client |
+| [`github.com/supabase/supabase-go/storage`](../storage/) | Storage client |
 
-Each module carries its own version and changelog: [root](../CHANGELOG.md), [`core`](../core/CHANGELOG.md), [`auth`](../auth/CHANGELOG.md) and [`postgrest`](../postgrest/CHANGELOG.md).  
+Each module carries its own version and changelog: [root](../CHANGELOG.md), [`core`](../core/CHANGELOG.md), [`auth`](../auth/CHANGELOG.md), [`postgrest`](../postgrest/CHANGELOG.md) and [`storage`](../storage/CHANGELOG.md).  
 This means that after a `go get`, your `go.mod` can list a different version for each, which is normal and expected.
 
 ## Quick start
@@ -56,6 +57,7 @@ If you self-host Supabase, we recommend upgrading your services to their latest 
 | --------- | ---------------------------- | ---------------------------------------------------------------------- | ------------------------ |
 | Auth      | [`auth`](../auth/)           | [supabase/auth](https://github.com/supabase/auth/releases)             | Latest release           |
 | PostgREST | [`postgrest`](../postgrest/) | [PostgREST/postgrest](https://github.com/PostgREST/postgrest/releases) | Latest release           |
+| Storage   | [`storage`](../storage/)     | [supabase/storage](https://github.com/supabase/storage/releases)       | Latest release           |
 
 ## Security
 

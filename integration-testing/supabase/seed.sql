@@ -164,3 +164,16 @@ insert into public."🦁 emotion" (emotion, name) values ('😢', 'Sadness');
 insert into public."🦁 emotion" (emotion, name) values ('😡', 'Anger');
 insert into public."🦁 emotion" (emotion, name) values ('😨', 'Fear');
 insert into public."🦁 emotion" (emotion, name) values ('😮', 'Surprise');
+
+-- Storage buckets for the storage module's integration tests, rows in
+-- storage.buckets, a table the storage service's own migrations create before
+-- the stack applies this file. No policy on storage.buckets exists, so a
+-- client holding the publishable key, anonymous or signed in, lists no bucket
+-- and finds none, while the secret key sees them all. A null file_size_limit
+-- leaves the bucket to the project-wide limit and a null allowed_mime_types
+-- accepts every type.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values
+    ('avatars', 'avatars', false, 1048576, array['image/png', 'image/gif']),
+    ('scores', 'scores', false, null, null),
+    ('posters', 'posters', true, null, null);

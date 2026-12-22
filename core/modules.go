@@ -16,4 +16,7 @@ const (
 
 	// ModulePathAuth is the import path for the Supabase Go SDK's Auth client module.
 	ModulePathAuth ModulePath = ModulePathRoot + "/auth"
+
+	// ModulePathStorage is the import path for the Supabase Go SDK's Storage client module.
+	ModulePathStorage ModulePath = ModulePathRoot + "/storage"
 )

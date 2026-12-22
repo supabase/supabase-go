@@ -17,17 +17,19 @@ import (
 
 	"github.com/supabase/supabase-go"
 	"github.com/supabase/supabase-go/postgrest"
+	"github.com/supabase/supabase-go/storage"
 )
 
-// requiredRootVersion and requiredPostgrestVersion mirror the require directives in go.mod,
-// stripped of their "v" prefix.
+// requiredRootVersion, requiredPostgrestVersion and requiredStorageVersion mirror the require
+// directives in go.mod, stripped of their "v" prefix.
 const (
 	requiredRootVersion      = "1.999.1-fabricated"
 	requiredPostgrestVersion = "1.999.2-fabricated"
+	requiredStorageVersion   = "1.999.3-fabricated"
 )
 
 func main() {
-	expectedRootVersion, expectedPostgrestVersion := expectedVersions()
+	expectedRootVersion, expectedPostgrestVersion, expectedStorageVersion := expectedVersions()
 
 	runtimeSuffix := "; runtime=go"
 	if goRuntimeVersion, didFindGoPrefix := strings.CutPrefix(runtime.Version(), "go"); didFindGoPrefix {
@@ -48,6 +50,11 @@ func main() {
 			name:     "standalone postgrest client",
 			want:     "postgrest-go/" + expectedPostgrestVersion + runtimeSuffix,
 			exercise: exercisePostgrestClient,
+		},
+		{
+			name:     "standalone storage client",
+			want:     "storage-go/" + expectedStorageVersion + runtimeSuffix,
+			exercise: exerciseStorageClient,
 		},
 	}
 
@@ -78,13 +85,13 @@ func main() {
 
 // expectedVersions returns the versions the TELEMETRY_TEST_MODE environment variable demands of the
 // header values, panicking on an unknown mode.
-func expectedVersions() (rootVersion, postgrestVersion string) {
+func expectedVersions() (rootVersion, postgrestVersion, storageVersion string) {
 	mode := os.Getenv("TELEMETRY_TEST_MODE")
 	switch mode {
 	case "replaced-dependencies":
-		return requiredRootVersion, requiredPostgrestVersion
+		return requiredRootVersion, requiredPostgrestVersion, requiredStorageVersion
 	case "no-module-information":
-		return "0.0.0", "0.0.0"
+		return "0.0.0", "0.0.0", "0.0.0"
 	default:
 		panic(fmt.Sprintf("TELEMETRY_TEST_MODE must be %q or %q, got %q", "replaced-dependencies", "no-module-information", mode))
 	}
@@ -137,6 +144,17 @@ func exercisePostgrestClient(baseURL string) error {
 			From[struct{}]("probe").
 			Select("id"),
 	)
+
+	return err
+}
+
+func exerciseStorageClient(baseURL string) error {
+	client, err := storage.New(baseURL, "telemetry-test-key")
+	if err != nil {
+		return err
+	}
+
+	_, err = client.ListBuckets(context.Background())
 
 	return err
 }

@@ -34,7 +34,7 @@ We treat `v1` as a long-term commitment to backward compatibility, in line with 
 
 ## Dependency order
 
-Prepare `core` first, then `auth` and `postgrest` in either order, then the root module.
+Prepare `core` first, then `auth`, `postgrest` and `storage` in any order, then the root module.
 A dependent module pins its sibling requires to the versions being released, and a pin may only name a version the sibling's changelog already declares - prepare the modules out of order and the pre-flight check below fails.
 Tag pushes order themselves: the workflow derives dependency order from the sibling requires.
 
@@ -48,7 +48,8 @@ Tag pushes order themselves: the workflow derives dependency order from the sibl
    ./scripts/prepare-release.sh core v0.1.0-alpha.1
    ./scripts/prepare-release.sh auth v0.1.0-alpha.1 core=v0.1.0-alpha.1
    ./scripts/prepare-release.sh postgrest v0.1.0-alpha.1 core=v0.1.0-alpha.1
-   ./scripts/prepare-release.sh . v0.1.0-alpha.1 core=v0.1.0-alpha.1 auth=v0.1.0-alpha.1 postgrest=v0.1.0-alpha.1
+   ./scripts/prepare-release.sh storage v0.1.0-alpha.1 core=v0.1.0-alpha.1
+   ./scripts/prepare-release.sh . v0.1.0-alpha.1 core=v0.1.0-alpha.1 auth=v0.1.0-alpha.1 postgrest=v0.1.0-alpha.1 storage=v0.1.0-alpha.1
    ```
 
    For each module the script refuses to run unless the tree is clean and the module's changelog has entries under `## Unreleased`, pins the sibling `require` lines to the given `dep=version` arguments (aborting if any sibling is left at the zero pseudo-version, the mark of a forgotten pin), stamps the changelog - the `## Unreleased` heading becomes ``## `<version>` (<date>)`` - then raises every non-published module's require of the module to the version being released and re-tidies them (the integration tests, the examples and `telemetrytest`) with `GOWORK=off`, so every module's recorded versions stay consistent with the new graph and CI stays green.
