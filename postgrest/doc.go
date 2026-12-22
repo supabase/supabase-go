@@ -47,11 +47,12 @@
 // Every request authenticates with the project API key. To act for a signed-in end user instead -
 // so the database applies that user's [Row Level Security] policies - attach an access-token
 // provider: [Client.WithAccessTokenProvider] derives a per-user client and the
-// [WithAccessTokenProvider] option scopes one call. A token already in hand rides a constant
-// provider:
+// [WithAccessTokenProvider] option scopes one call. A static token the program received, such as
+// the bearer token of an inbound HTTP request, can be attached via
+// [configuration.NewAccessTokenProvider]:
 //
 //	userClient := client.WithAccessTokenProvider(
-//	    func(context.Context) (string, error) { return accessToken, nil })
+//	    configuration.NewAccessTokenProvider(accessToken))
 //	logs, _, err := postgrest.Collect(ctx, userClient,
 //	    postgrest.From[PracticeLog]("practice_logs"))
 //

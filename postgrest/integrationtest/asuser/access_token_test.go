@@ -14,12 +14,6 @@ import (
 
 // cSpell:ignore alice
 
-// constantAccessToken returns a provider resolving to the given token, the documented attachment
-// for a token already in hand.
-func constantAccessToken(token string) configuration.AccessTokenProvider {
-	return func(context.Context) (string, error) { return token, nil }
-}
-
 // practiceLog maps the row type of the public.practice_logs table. The id is a server-defaulted
 // UUID, so omitzero leaves it out of an insert.
 type practiceLog struct {
@@ -37,8 +31,8 @@ func TestAccessTokenRLSIsolation(t *testing.T) {
 	alice := testkit.SignUpUser(t, projectURL, apiKey)
 	bob := testkit.SignUpUser(t, projectURL, apiKey)
 
-	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(constantAccessToken(alice.AccessToken))
-	bobClient := newIntegrationClient(t).WithAccessTokenProvider(constantAccessToken(bob.AccessToken))
+	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(alice.AccessToken))
+	bobClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(bob.AccessToken))
 
 	_, err := postgrest.Execute(
 		t.Context(), aliceClient,
@@ -92,7 +86,7 @@ func TestAccessTokenRLSIsolation(t *testing.T) {
 func TestAccessTokenAnonymousBaseSeesNothing(t *testing.T) {
 	projectURL, apiKey := testkit.Credentials(t)
 	user := testkit.SignUpUser(t, projectURL, apiKey)
-	userClient := newIntegrationClient(t).WithAccessTokenProvider(constantAccessToken(user.AccessToken))
+	userClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(user.AccessToken))
 
 	_, err := postgrest.Execute(
 		t.Context(), userClient,
@@ -124,7 +118,7 @@ func TestAccessTokenCrossTenantInsertRejected(t *testing.T) {
 	projectURL, apiKey := testkit.Credentials(t)
 	alice := testkit.SignUpUser(t, projectURL, apiKey)
 	bob := testkit.SignUpUser(t, projectURL, apiKey)
-	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(constantAccessToken(alice.AccessToken))
+	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(alice.AccessToken))
 
 	_, err := postgrest.Execute(
 		t.Context(), aliceClient,
@@ -152,8 +146,8 @@ func TestAccessTokenCrossTenantUpdateInvisible(t *testing.T) {
 	projectURL, apiKey := testkit.Credentials(t)
 	alice := testkit.SignUpUser(t, projectURL, apiKey)
 	bob := testkit.SignUpUser(t, projectURL, apiKey)
-	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(constantAccessToken(alice.AccessToken))
-	bobClient := newIntegrationClient(t).WithAccessTokenProvider(constantAccessToken(bob.AccessToken))
+	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(alice.AccessToken))
+	bobClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(bob.AccessToken))
 
 	bobRow, _, err := postgrest.CollectSingle(
 		t.Context(), bobClient,
@@ -199,8 +193,8 @@ func TestAccessTokenPerReadProviderOverridesClientProvider(t *testing.T) {
 	alice := testkit.SignUpUser(t, projectURL, apiKey)
 	bob := testkit.SignUpUser(t, projectURL, apiKey)
 
-	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(constantAccessToken(alice.AccessToken))
-	bobClient := newIntegrationClient(t).WithAccessTokenProvider(constantAccessToken(bob.AccessToken))
+	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(alice.AccessToken))
+	bobClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(bob.AccessToken))
 
 	_, err := postgrest.Execute(t.Context(), aliceClient,
 		postgrest.From[practiceLog]("practice_logs").Insert(practiceLog{UserID: alice.ID, Piece: "Alice's Waltz", Minutes: 15}))
@@ -216,7 +210,7 @@ func TestAccessTokenPerReadProviderOverridesClientProvider(t *testing.T) {
 	asBob, _, err := postgrest.Collect(
 		t.Context(), aliceClient,
 		postgrest.From[practiceLog]("practice_logs"),
-		postgrest.WithAccessTokenProvider(constantAccessToken(bob.AccessToken)),
+		postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider(bob.AccessToken)),
 	)
 	if err != nil {
 		t.Fatalf("Collect with option: %v", err)
@@ -240,7 +234,7 @@ func TestAccessTokenPerReadProviderOverridesClientProvider(t *testing.T) {
 func TestAccessTokenRPCCarriesClaims(t *testing.T) {
 	projectURL, apiKey := testkit.Credentials(t)
 	alice := testkit.SignUpUser(t, projectURL, apiKey)
-	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(constantAccessToken(alice.AccessToken))
+	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(alice.AccessToken))
 
 	t.Run("via POST", func(t *testing.T) {
 		id, _, err := postgrest.CollectRaw(
@@ -306,7 +300,7 @@ func TestAccessTokenRenewalRecoversStaleToken(t *testing.T) {
 	projectURL, apiKey := testkit.Credentials(t)
 	user := testkit.SignUpUser(t, projectURL, apiKey)
 
-	seedClient := newIntegrationClient(t).WithAccessTokenProvider(constantAccessToken(user.AccessToken))
+	seedClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(user.AccessToken))
 	_, err := postgrest.Execute(t.Context(), seedClient,
 		postgrest.From[practiceLog]("practice_logs").Insert(practiceLog{UserID: user.ID, Piece: "Recovered Prelude", Minutes: 22}))
 	if err != nil {

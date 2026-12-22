@@ -1,10 +1,10 @@
 package asuser
 
 import (
-	"context"
 	"testing"
 
 	"github.com/supabase/supabase-go"
+	"github.com/supabase/supabase-go/core/configuration"
 	"github.com/supabase/supabase-go/integration-testing/testkit"
 	"github.com/supabase/supabase-go/postgrest"
 )
@@ -43,7 +43,7 @@ func TestVerifiedTokenScopesRLSQuery(t *testing.T) {
 
 	// 2. Act as the verified user against the database with the same token.
 	userDatabase := client.Database().WithAccessTokenProvider(
-		func(context.Context) (string, error) { return user.AccessToken, nil },
+		configuration.NewAccessTokenProvider(user.AccessToken),
 	)
 
 	_, err = postgrest.Execute(

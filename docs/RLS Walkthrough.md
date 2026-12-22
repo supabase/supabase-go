@@ -126,7 +126,6 @@ Save this as `main.go`:
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -135,6 +134,7 @@ import (
 	"time"
 
 	"github.com/supabase/supabase-go"
+	"github.com/supabase/supabase-go/core/configuration"
 	"github.com/supabase/supabase-go/postgrest"
 )
 
@@ -173,9 +173,7 @@ func main() {
 			request.Context(),
 			client.Database(),
 			postgrest.From[practiceLog]("practice_logs").Select("piece, minutes"),
-			postgrest.WithAccessTokenProvider(
-				func(context.Context) (string, error) { return token, nil },
-			),
+			postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider(token)),
 		)
 		if err != nil {
 			slog.Error("querying practice logs", "error", err)
