@@ -1,6 +1,6 @@
 ---
 name: writing-commentary
-description: Guides the content and style of all comments - Go doc comments on exported or internal identifiers, package overviews in doc.go, inline comments and comments in scripts, workflows, SQL and configuration files. Use when writing, editing or reviewing any comment on any surface, including comments authored in passing while implementing something else. Covers audience focus (API consumer versus codebase maintainer), contract-first phrasing, how a Go comment wraps and where rationale, history and cross-component notes belong instead.
+description: Guides the content and style of all comments - Go doc comments on exported or internal identifiers, package overviews in doc.go, inline comments and comments in scripts, workflows, SQL and configuration files. Use when writing, editing or reviewing any comment on any surface, including comments authored in passing while implementing something else. Covers audience focus (API consumer versus codebase maintainer), contract-first phrasing, which service behaviors a comment may name, how a Go comment wraps and where rationale, history and cross-component notes belong instead.
 ---
 
 The following documents will be helpful:
@@ -18,6 +18,24 @@ When removing why-content from an existing comment, check whether [`decisions.md
 A comment states only what its reader could not assume. Behavior every well-behaved Go API would reasonably be expected to promise should not be described, aligning with the principle of "convention over configuration" where that convention does not need to be explicitly documented by our SDK. For example, returning ctx's error once ctx ends is a common case within a function implementation that does not need documenting by us as it would be reasonable for a user to expect us to do that by Go conventions.
 
 Test each sentence by its opposite. If no well-behaved Go API would do the opposite, the sentence states convention, so delete it. Where an API departs from convention, the comment says so.
+
+## A Service's Choice Does Not Belong In Our Public API Docs
+
+A comment contributing to our public API documentation for this SDK states only what this SDK does and what a caller must do.
+
+It names a service behavior only where that behavior is settled beyond one version of the service, such as an error code the service's own documentation lists. Most often a settled behavior is also one the SDK has to act on itself.
+
+SDKs are [thin clients](https://github.com/supabase/sdk/blob/main/docs/principles.md#clients-are-thin-layers) over services whose implementation they do not control, so a service choice that could change without this SDK knowing does not belong in this SDK's public API commentary. Such choices include:
+
+- a refusal based on the caller's role
+- the value the service defaults to when the SDK user provides nothing
+- an input that the service does not accept
+- a likely bug in the service
+- a design choice of the service's that looks arguable
+
+Test each sentence by asking whether the service could change it without telling this SDK. If it could, and the change would make the sentence wrong, delete it.
+
+A public API doc comment promises, so it carries only what is settled. A test records, so it may pin what the service does today, with a comment saying so, and a change in the service then shows up as a failing assertion to read rather than as a stale promise a caller relied on.
 
 ## Wrapping Go Comments
 
