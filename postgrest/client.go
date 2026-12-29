@@ -76,11 +76,11 @@ func NewFromConfiguration(projectConfiguration *configuration.Configuration) *Cl
 // concurrent use by multiple goroutines. The project API key continues to travel on the apikey
 // header. A resolved token the server rejects is renewed and re-sent as documented on [Client].
 //
-// A token already in hand - an inbound request's bearer token, say - attaches as a constant
-// provider:
+// A token the program received, such as the bearer token of an inbound HTTP request, attaches
+// through [configuration.NewAccessTokenProvider]:
 //
 //	userClient := client.WithAccessTokenProvider(
-//	    func(context.Context) (string, error) { return accessToken, nil })
+//	    configuration.NewAccessTokenProvider(accessToken))
 //
 // The [WithAccessTokenProvider] option replaces this client's provider for a single call. A nil
 // provider is attached as one that fails the call with [ErrMissingAccessTokenProvider].

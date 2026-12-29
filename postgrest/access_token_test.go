@@ -100,18 +100,12 @@ func newClient(t *testing.T, serverURL string, options ...configuration.Option) 
 	return client
 }
 
-// constantToken is the documented attachment for a token already in hand: a provider resolving to
-// the given token.
-func constantToken(token string) configuration.AccessTokenProvider {
-	return func(context.Context) (string, error) { return token, nil }
-}
-
 // TestClientWithAccessTokenProviderSendsBearer proves a derived client sends the resolved token as
 // a Bearer credential while the project key stays on the apikey header and the SDK's X-Client-Info
 // is untouched.
 func TestClientWithAccessTokenProviderSendsBearer(t *testing.T) {
 	server, recorder := newRecordingServer(t)
-	client := newClient(t, server.URL).WithAccessTokenProvider(constantToken("token-a"))
+	client := newClient(t, server.URL).WithAccessTokenProvider(configuration.NewAccessTokenProvider("token-a"))
 
 	if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
 		t.Fatalf("Collect: %v", err)
@@ -136,7 +130,7 @@ func TestClientWithAccessTokenProviderLeavesBaseUnchanged(t *testing.T) {
 		server, recorder := newRecordingServer(t)
 		base := newClient(t, server.URL)
 
-		_ = base.WithAccessTokenProvider(constantToken("token-a")) // derive and discard
+		_ = base.WithAccessTokenProvider(configuration.NewAccessTokenProvider("token-a")) // derive and discard
 
 		if _, _, err := postgrest.Collect(t.Context(), base, postgrest.From[map[string]any]("instruments")); err != nil {
 			t.Fatalf("Collect: %v", err)
@@ -149,8 +143,8 @@ func TestClientWithAccessTokenProviderLeavesBaseUnchanged(t *testing.T) {
 	t.Run("chained derivation sends the latest token", func(t *testing.T) {
 		server, recorder := newRecordingServer(t)
 		client := newClient(t, server.URL).
-			WithAccessTokenProvider(constantToken("token-a")).
-			WithAccessTokenProvider(constantToken("token-b"))
+			WithAccessTokenProvider(configuration.NewAccessTokenProvider("token-a")).
+			WithAccessTokenProvider(configuration.NewAccessTokenProvider("token-b"))
 
 		if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
 			t.Fatalf("Collect: %v", err)
@@ -169,7 +163,7 @@ func TestWithAccessTokenProviderOptionScopesOneCall(t *testing.T) {
 
 	_, _, err := postgrest.Collect(
 		t.Context(), client, postgrest.From[map[string]any]("instruments"),
-		postgrest.WithAccessTokenProvider(constantToken("scoped-token")),
+		postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider("scoped-token")),
 	)
 	if err != nil {
 		t.Fatalf("Collect with option: %v", err)
@@ -209,7 +203,7 @@ func TestWithAccessTokenProviderOptionReplacesClientProvider(t *testing.T) {
 
 		_, _, err := postgrest.Collect(
 			t.Context(), client, postgrest.From[map[string]any]("instruments"),
-			postgrest.WithAccessTokenProvider(constantToken("option-token")),
+			postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider("option-token")),
 		)
 		if err != nil {
 			t.Fatalf("Collect: %v", err)
@@ -228,8 +222,8 @@ func TestWithAccessTokenProviderOptionReplacesClientProvider(t *testing.T) {
 
 		_, _, err := postgrest.Collect(
 			t.Context(), client, postgrest.From[map[string]any]("instruments"),
-			postgrest.WithAccessTokenProvider(constantToken("first")),
-			postgrest.WithAccessTokenProvider(constantToken("second")),
+			postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider("first")),
+			postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider("second")),
 		)
 		if err != nil {
 			t.Fatalf("Collect: %v", err)
@@ -264,7 +258,7 @@ func TestWithAccessTokenProviderFailsClosed(t *testing.T) {
 			call: func(t *testing.T, client *postgrest.Client) error {
 				t.Helper()
 				_, _, err := postgrest.Collect(
-					t.Context(), client.WithAccessTokenProvider(constantToken("client-token")),
+					t.Context(), client.WithAccessTokenProvider(configuration.NewAccessTokenProvider("client-token")),
 					postgrest.From[map[string]any]("instruments"),
 					postgrest.WithAccessTokenProvider(nil),
 				)
@@ -293,7 +287,7 @@ func TestWithAccessTokenProviderFailsClosed(t *testing.T) {
 // the request carries the Bearer scheme with no credential.
 func TestWithAccessTokenProviderSendsEmptyToken(t *testing.T) {
 	server, recorder := newRecordingServer(t)
-	client := newClient(t, server.URL).WithAccessTokenProvider(constantToken(""))
+	client := newClient(t, server.URL).WithAccessTokenProvider(configuration.NewAccessTokenProvider(""))
 
 	if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
 		t.Fatalf("Collect: %v", err)
@@ -354,7 +348,7 @@ func TestAccessTokenProviderReceivesCallContext(t *testing.T) {
 // Execute of an Insert through a derived client carries the resolved token.
 func TestWithAccessTokenProviderAppliesToExecute(t *testing.T) {
 	server, recorder := newRecordingServer(t)
-	client := newClient(t, server.URL).WithAccessTokenProvider(constantToken("write-token"))
+	client := newClient(t, server.URL).WithAccessTokenProvider(configuration.NewAccessTokenProvider("write-token"))
 
 	_, err := postgrest.Execute(
 		t.Context(), client,
@@ -386,7 +380,7 @@ func TestWithAccessTokenProviderGlobalHeaderPrecedence(t *testing.T) {
 	t.Run("resolved token wins over the global default", func(t *testing.T) {
 		server, recorder := newRecordingServer(t)
 		client := newClient(t, server.URL, configuration.WithHeader("Authorization", "Bearer global-default")).
-			WithAccessTokenProvider(constantToken("user-token"))
+			WithAccessTokenProvider(configuration.NewAccessTokenProvider("user-token"))
 
 		if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
 			t.Fatalf("Collect: %v", err)
@@ -412,7 +406,7 @@ func TestWithAccessTokenProviderConcurrentDerivedClients(t *testing.T) {
 	for index := range workers {
 		waitGroup.Go(func() {
 			token := fmt.Sprintf("token-%d", index)
-			userClient := base.WithAccessTokenProvider(constantToken(token))
+			userClient := base.WithAccessTokenProvider(configuration.NewAccessTokenProvider(token))
 			rows, _, err := postgrest.Collect(ctx, userClient, postgrest.From[authorizationEcho]("instruments"))
 			if err != nil {
 				t.Errorf("worker %d Collect: %v", index, err)

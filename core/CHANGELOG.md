@@ -7,6 +7,12 @@ Refer to [GitHub `../DEVELOPMENT.md`](https://github.com/supabase/supabase-go/bl
 
 <!-- cSpell:ignore freebsd -->
 
+## Unreleased
+
+### Added
+
+`NewAccessTokenProvider` which builds a static `AccessTokenProvider` for a token constant that the program received, such as the bearer token of an inbound HTTP request.
+
 ## `v0.1.0-alpha.6` (2026-12-02)
 
 ### Fixed

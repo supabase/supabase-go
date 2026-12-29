@@ -85,7 +85,7 @@ func ExampleClient_Auth() {
 	}
 
 	userDatabase := client.Database().WithAccessTokenProvider(
-		func(context.Context) (string, error) { return token, nil },
+		configuration.NewAccessTokenProvider(token),
 	)
 	logs, _, err := postgrest.Collect(
 		context.Background(),
