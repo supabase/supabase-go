@@ -46,13 +46,13 @@ func deleteOnceEmptied(t *testing.T, client *storage.Client, bucketID string) {
 }
 
 // getBucket fetches the bucket with the given id, failing the test when the fetch fails.
-func getBucket(t *testing.T, client *storage.Client, bucketID string) *storage.Bucket {
+func getBucket(t *testing.T, client *storage.Client, bucketID string) *storage.BucketInfo {
 	t.Helper()
 	result, err := client.GetBucket(t.Context(), bucketID)
 	if err != nil {
 		t.Fatalf("GetBucket %s: %v", bucketID, err)
 	}
-	return result.Bucket()
+	return result.Info()
 }
 
 // uploadObject stores a small text file under key in the bucket through the storage service's

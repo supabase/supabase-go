@@ -82,7 +82,7 @@ var (
 )
 
 // assertBucket asserts that every accessor of got reports what want expects.
-func assertBucket(t *testing.T, got *storage.Bucket, want expectedBucket) {
+func assertBucket(t *testing.T, got *storage.BucketInfo, want expectedBucket) {
 	t.Helper()
 	if got.ID() != want.id || got.Name() != want.id {
 		t.Errorf("ID and Name = (%q, %q), want both %q", got.ID(), got.Name(), want.id)
@@ -155,7 +155,7 @@ func TestGetBucketSendsGetBucketIDAndDecodes(t *testing.T) {
 	if requests := mock.requests(); len(requests) != 1 || requests[0] != want {
 		t.Errorf("requests = %+v, want only %+v", requests, want)
 	}
-	assertBucket(t, result.Bucket(), expectedAvatars)
+	assertBucket(t, result.Info(), expectedAvatars)
 }
 
 // TestGetBucketEncodesTheIDAsOneSegment pins the path rule for a bucket id. The id is one segment,

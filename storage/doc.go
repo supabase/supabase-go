@@ -5,7 +5,7 @@
 //	if err != nil {
 //	    // handle the failure
 //	}
-//	limit, limited := result.Bucket().FileSizeLimit()
+//	limit, limited := result.Info().FileSizeLimit()
 //
 // A backend holding the secret key also manages buckets. [Client.CreateBucket] creates one with the
 // settings that [github.com/supabase/supabase-go/storage/bucketsettings] options choose,

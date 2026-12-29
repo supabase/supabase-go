@@ -28,7 +28,7 @@ var seededBuckets = []expectedBucket{
 }
 
 // assertBucket asserts that got carries expected's settings and the timestamps the service stamps.
-func assertBucket(t *testing.T, got *storage.Bucket, expected expectedBucket) {
+func assertBucket(t *testing.T, got *storage.BucketInfo, expected expectedBucket) {
 	t.Helper()
 	if got.ID() != expected.id || got.Name() != expected.id {
 		t.Errorf("ID and Name = (%q, %q), want both %q", got.ID(), got.Name(), expected.id)
@@ -57,7 +57,7 @@ func TestListBucketsReturnsTheSeededBuckets(t *testing.T) {
 	}
 	buckets := result.Buckets()
 	for _, expected := range seededBuckets {
-		index := slices.IndexFunc(buckets, func(candidate storage.Bucket) bool { return candidate.ID() == expected.id })
+		index := slices.IndexFunc(buckets, func(candidate storage.BucketInfo) bool { return candidate.ID() == expected.id })
 		if index < 0 {
 			t.Errorf("bucket %q is missing from the %d listed", expected.id, len(buckets))
 			continue
@@ -76,7 +76,7 @@ func TestGetBucketReturnsEachSeededBucket(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetBucket: %v", err)
 			}
-			assertBucket(t, result.Bucket(), expected)
+			assertBucket(t, result.Info(), expected)
 		})
 	}
 }

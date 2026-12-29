@@ -954,16 +954,16 @@ features:
     symbols:
       - storage.Client.GetBucket
     supporting_symbols:
-      - storage.Bucket
-      - storage.Bucket.AllowedMIMETypes
-      - storage.Bucket.CreatedAt
-      - storage.Bucket.FileSizeLimit
-      - storage.Bucket.ID
-      - storage.Bucket.IsPublic
-      - storage.Bucket.Name
-      - storage.Bucket.UpdatedAt
+      - storage.BucketInfo
+      - storage.BucketInfo.AllowedMIMETypes
+      - storage.BucketInfo.CreatedAt
+      - storage.BucketInfo.FileSizeLimit
+      - storage.BucketInfo.ID
+      - storage.BucketInfo.IsPublic
+      - storage.BucketInfo.Name
+      - storage.BucketInfo.UpdatedAt
       - storage.GetBucketResult
-      - storage.GetBucketResult.Bucket
+      - storage.GetBucketResult.Info
   storage.file_buckets.list_file_buckets:
     status: implemented
     symbols:

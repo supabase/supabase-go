@@ -29,7 +29,7 @@ func ExampleClient_GetBucket() {
 		fmt.Println(err)
 		return
 	}
-	avatars := result.Bucket()
+	avatars := result.Info()
 	limit, limited := avatars.FileSizeLimit()
 	fmt.Println(avatars.Name(), avatars.IsPublic(), limit, limited)
 }
