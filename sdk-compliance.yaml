@@ -153,6 +153,10 @@ supporting_symbols:
   - storage.ErrMissingBucketID
   - storage.New
   - storage.NewFromConfiguration
+  - storage/bucketsettings.Option
+  - storage/bucketsettings.WithAllowedMIMETypes
+  - storage/bucketsettings.WithFileSizeLimit
+  - storage/bucketsettings.WithPublic
   - supabase.Client
   - supabase.Client.Auth
   - supabase.Client.Database
@@ -926,6 +930,25 @@ features:
       - storage.Error.Error
       - storage.Error.HTTPError
       - storage.Error.ServiceStatus
+  storage.file_buckets.create_file_bucket:
+    status: implemented
+    symbols:
+      - storage.Client.CreateBucket
+    supporting_symbols:
+      - storage.CreateBucketResult
+      - storage.CreateBucketResult.Name
+  storage.file_buckets.delete_file_bucket:
+    status: implemented
+    symbols:
+      - storage.Client.DeleteBucket
+    supporting_symbols:
+      - storage.DeleteBucketResult
+  storage.file_buckets.empty_bucket:
+    status: implemented
+    symbols:
+      - storage.Client.EmptyBucket
+    supporting_symbols:
+      - storage.EmptyBucketResult
   storage.file_buckets.get_bucket:
     status: implemented
     symbols:
@@ -948,3 +971,9 @@ features:
     supporting_symbols:
       - storage.ListBucketsResult
       - storage.ListBucketsResult.Buckets
+  storage.file_buckets.update_bucket:
+    status: implemented
+    symbols:
+      - storage.Client.UpdateBucket
+    supporting_symbols:
+      - storage.UpdateBucketResult

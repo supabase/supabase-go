@@ -4,7 +4,9 @@ package storagetest
 
 import (
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/supabase/supabase-go/storage"
 )
@@ -31,4 +33,10 @@ func AssertServerError[T any](t *testing.T, result *T, err error, httpStatus, se
 		t.Errorf("result and error = (%v, %v), want nil and *storage.Error with HTTP %d, service status %d and code %s",
 			result, err, httpStatus, serviceStatus, code)
 	}
+}
+
+// UniqueBucketID returns a bucket id unique to this test run, built from letters, digits and
+// hyphens alone so that it travels in a URL as it is.
+func UniqueBucketID(prefix string) string {
+	return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano())
 }

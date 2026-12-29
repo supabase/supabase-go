@@ -63,7 +63,7 @@ func (c *Client) Auth() *auth.Client {
 	return c.auth
 }
 
-// Storage returns the composed Storage client, which reads the project's buckets:
+// Storage returns the composed Storage client, which reads and manages the project's buckets:
 //
 //	result, err := supabase.Storage().GetBucket(ctx, "avatars")
 func (c *Client) Storage() *storage.Client {

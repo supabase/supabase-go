@@ -7,9 +7,7 @@ Refer to [GitHub `../DEVELOPMENT.md`](https://github.com/supabase/supabase-go/bl
 
 ## Unreleased
 
-This new module adds a Storage client for the project's buckets:
+This new module adds a Storage client for the project's buckets.
+`Client` instances provide methods `ListBuckets`, `GetBucket`, `CreateBucket`, `UpdateBucket`, `EmptyBucket` and `DeleteBucket`.
 
-- `Client.ListBuckets` lists them
-- `Client.GetBucket` fetches one
-
-With `Client.WithAccessTokenProvider` running either as a signed-in user so that user's Row Level Security policies apply.
+With `Client.WithAccessTokenProvider` running any of them as a signed-in user so that user's Row Level Security policies apply.

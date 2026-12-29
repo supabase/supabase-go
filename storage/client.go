@@ -9,10 +9,10 @@ import (
 	"github.com/supabase/supabase-go/storage/internal/exchange"
 )
 
-// Client reads the project's Storage buckets, owning the pooled HTTP client and project base URL
-// that every request shares. Construct a standalone client with [New], or build one on a shared
-// [configuration.Configuration] with [NewFromConfiguration]. A Client is safe for concurrent use by
-// multiple goroutines.
+// Client reads and manages the project's Storage buckets, owning the pooled HTTP client and project
+// base URL that every request shares. Construct a standalone client with [New], or build one on a
+// shared [configuration.Configuration] with [NewFromConfiguration]. A Client is safe for concurrent
+// use by multiple goroutines.
 //
 // A Client sends each request once, whatever [configuration.WithRetry] says.
 //

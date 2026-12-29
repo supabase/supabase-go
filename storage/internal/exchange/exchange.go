@@ -8,6 +8,7 @@ package exchange
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 
@@ -42,12 +43,20 @@ func (c Client) WithTokenResolver(resolve TokenResolver) Client {
 	return c
 }
 
-// Do sends a bodiless request with method to escapedRoute, a path relative to the base URL whose
-// segments are already percent-encoded, such as "bucket/my%20files", and returns the response with
-// its body open, which the caller closes. A failed token resolution, a request that cannot be built
-// and a request that gets no answer return as errors, while any answer is a response, its status
-// code untouched.
-func (c Client) Do(ctx context.Context, method, escapedRoute string) (*http.Response, error) {
+// Request is one request to send: the HTTP method, the route under the base URL with its segments
+// already percent-encoded, such as "bucket/my%20files", the body, nil for a bodiless request, and
+// the headers the request carries beyond the credentials, nil for none.
+type Request struct {
+	Method       string
+	EscapedRoute string
+	Body         io.Reader
+	Header       http.Header
+}
+
+// Do sends request and returns the response with its body open, which the caller closes. A failed
+// token resolution, a request that cannot be built and a request that gets no answer return as
+// errors, while any answer is a response, its status code untouched.
+func (c Client) Do(ctx context.Context, request Request) (*http.Response, error) {
 	// authorization is the Authorization header's value, empty only when no resolver is attached.
 	var authorization string
 	if c.resolveToken != nil {
@@ -60,15 +69,21 @@ func (c Client) Do(ctx context.Context, method, escapedRoute string) (*http.Resp
 
 	// The route is appended as text rather than through JoinPath, which would clean the path and so
 	// drop an empty segment the caller means to send.
-	request, err := http.NewRequestWithContext(ctx, method, c.baseURL.String()+"/"+escapedRoute, nil)
+	httpRequest, err := http.NewRequestWithContext(
+		ctx, request.Method, c.baseURL.String()+"/"+request.EscapedRoute, request.Body)
 	if err != nil {
 		return nil, fmt.Errorf("storage: building request: %w", err)
 	}
+	for name, values := range request.Header {
+		for _, value := range values {
+			httpRequest.Header.Add(name, value)
+		}
+	}
 	if authorization != "" {
-		request.Header.Set("Authorization", authorization)
+		httpRequest.Header.Set("Authorization", authorization)
 	}
 
-	response, err := c.transport.Do(request)
+	response, err := c.transport.Do(httpRequest)
 	if err != nil {
 		return nil, fmt.Errorf("storage: executing request: %w", err)
 	}

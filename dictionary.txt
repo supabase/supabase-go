@@ -5,6 +5,7 @@ apikey
 asproject
 asuser
 bcrypt
+bucketsettings
 bytea
 codegen
 commentchecker
