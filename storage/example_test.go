@@ -1,0 +1,34 @@
+package storage_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/supabase/supabase-go/storage"
+)
+
+// ExampleClient_GetBucket reads one bucket's settings with the project's secret key, which sees
+// every bucket whatever the project's policies, and branches on the service's error code when the
+// bucket does not exist. It requires a reachable Supabase project, so it is compiled but not run by
+// go test.
+func ExampleClient_GetBucket() {
+	client, err := storage.New("https://PROJECT_ID.supabase.co", "sb_secret_...")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	result, err := client.GetBucket(context.Background(), "avatars")
+	if err != nil {
+		if storageError, ok := errors.AsType[*storage.Error](err); ok && storageError.Code == "NoSuchBucket" {
+			fmt.Println("no bucket named avatars")
+			return
+		}
+		fmt.Println(err)
+		return
+	}
+	avatars := result.Bucket()
+	limit, limited := avatars.FileSizeLimit()
+	fmt.Println(avatars.Name(), avatars.IsPublic(), limit, limited)
+}

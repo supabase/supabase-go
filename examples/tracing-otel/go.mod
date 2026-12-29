@@ -13,6 +13,7 @@ replace (
 	github.com/supabase/supabase-go/auth => ../../auth
 	github.com/supabase/supabase-go/core => ../../core
 	github.com/supabase/supabase-go/postgrest => ../../postgrest
+	github.com/supabase/supabase-go/storage => ../../storage
 )
 
 require (
@@ -35,6 +36,7 @@ require (
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/supabase/supabase-go/auth v0.1.0-alpha.9 // indirect
+	github.com/supabase/supabase-go/storage v0.0.0-00010101000000-000000000000 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect

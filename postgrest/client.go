@@ -82,21 +82,21 @@ func NewFromConfiguration(projectConfiguration *configuration.Configuration) *Cl
 //	userClient := client.WithAccessTokenProvider(
 //	    configuration.NewAccessTokenProvider(accessToken))
 //
-// The [WithAccessTokenProvider] option replaces this client's provider for a single call. A nil
-// provider is attached as one that fails the call with [ErrMissingAccessTokenProvider].
+// It panics when provider is nil. The [WithAccessTokenProvider] option replaces this client's
+// provider for a single call.
 func (c *Client) WithAccessTokenProvider(provider configuration.AccessTokenProvider) *Client {
 	return &Client{exchange: c.exchange.WithTokenResolver(tokenResolver(provider))}
 }
 
-// tokenResolver adapts provider into the resolver an exchange calls: a resolved token returns
-// verbatim, a provider error is wrapped as a token-resolution failure and a nil provider fails with
-// [ErrMissingAccessTokenProvider]. Both attachment sites use it, so every attached provider carries
-// the same failure semantics.
+// tokenResolver adapts provider into the resolver an exchange calls. A resolved token returns
+// verbatim and a provider error is wrapped as a token-resolution failure. It panics when provider
+// is nil, and both attachment sites call it before they return, so a nil provider panics where it
+// is passed.
 func tokenResolver(provider configuration.AccessTokenProvider) exchange.TokenResolver {
+	if provider == nil {
+		panic("postgrest: nil access token provider")
+	}
 	return func(ctx context.Context) (string, error) {
-		if provider == nil {
-			return "", ErrMissingAccessTokenProvider
-		}
 		token, err := provider(ctx)
 		if err != nil {
 			return "", fmt.Errorf("postgrest: resolving access token: %w", err)

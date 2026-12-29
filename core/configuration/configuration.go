@@ -15,7 +15,7 @@ import (
 )
 
 // configurationError is a string-backed error type. Its values can be declared as compile-time
-// constants, are matched with [errors.Is] and cannot be minted outside this package.
+// constants and matched with [errors.Is].
 type configurationError string
 
 func (e configurationError) Error() string { return "configuration: " + string(e) }
@@ -124,6 +124,7 @@ func WithLogger(logger *slog.Logger) Option {
 //   - [core.ModulePathRoot]
 //   - [core.ModulePathPostgrest]
 //   - [core.ModulePathAuth]
+//   - [core.ModulePathStorage]
 //
 // Returns one of these sentinel errors, when inputs are unusable:
 //   - [ErrMissingURL] when rawURL is empty.

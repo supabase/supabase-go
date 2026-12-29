@@ -5,6 +5,7 @@ import (
 	"github.com/supabase/supabase-go/core"
 	"github.com/supabase/supabase-go/core/configuration"
 	"github.com/supabase/supabase-go/postgrest"
+	"github.com/supabase/supabase-go/storage"
 )
 
 // Client is the composed Supabase client. It is safe for concurrent use by multiple goroutines.
@@ -13,6 +14,7 @@ type Client struct {
 	configuration *configuration.Configuration
 	database      *postgrest.Client
 	auth          *auth.Client
+	storage       *storage.Client
 }
 
 // New constructs a Supabase client for the given project URL and API key.
@@ -38,6 +40,7 @@ func New(projectURL, apiKey string, options ...configuration.Option) (*Client, e
 		configuration: projectConfiguration,
 		database:      postgrest.NewFromConfiguration(projectConfiguration),
 		auth:          auth.NewFromConfiguration(projectConfiguration),
+		storage:       storage.NewFromConfiguration(projectConfiguration),
 	}, nil
 }
 
@@ -58,4 +61,11 @@ func (c *Client) Database() *postgrest.Client {
 //	result, err := supabase.Auth().GetClaims(ctx, token)
 func (c *Client) Auth() *auth.Client {
 	return c.auth
+}
+
+// Storage returns the composed Storage client, which reads the project's buckets:
+//
+//	result, err := supabase.Storage().GetBucket(ctx, "avatars")
+func (c *Client) Storage() *storage.Client {
+	return c.storage
 }

@@ -39,6 +39,7 @@ enumerate_adjacent_test_modules() {
     integrationtest \
     auth/integrationtest \
     postgrest/integrationtest \
+    storage/integrationtest \
     integration-testing/testkit
 }
 

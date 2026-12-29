@@ -1,0 +1,27 @@
+// Package storage is the Supabase Storage client for a Go backend's buckets. A [Client] lists the
+// project's buckets with [Client.ListBuckets] and fetches one with [Client.GetBucket]:
+//
+//	result, err := client.GetBucket(ctx, "avatars")
+//	if err != nil {
+//	    // handle the failure
+//	}
+//	limit, limited := result.Bucket().FileSizeLimit()
+//
+// Every request authenticates with the project API key, and the Storage service applies the
+// [Row Level Security] policies of the role that key carries. A publishable key alone reads what
+// the project's policies on storage.buckets grant the anon role, which is nothing until the project
+// adds one, and the secret key reads everything. To act for a signed-in end user instead, attach an
+// access-token provider with [Client.WithAccessTokenProvider]. A static token the program received,
+// such as the bearer token of an inbound HTTP request, can be attached via
+// [configuration.NewAccessTokenProvider]:
+//
+//	userClient := client.WithAccessTokenProvider(
+//	    configuration.NewAccessTokenProvider(accessToken))
+//
+// A failure the service reports is an [*Error] carrying its machine-readable [error code], such as
+// NoSuchBucket, which is the field to branch on. The service answers nearly every failure with HTTP
+// 400 and states the status it means in the body, which [Error.ServiceStatus] carries.
+//
+// [Row Level Security]: https://supabase.com/docs/guides/storage/security/access-control
+// [error code]: https://supabase.com/docs/guides/storage/debugging/error-codes
+package storage

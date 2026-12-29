@@ -133,24 +133,26 @@ start_stack
 # integrationtest directory is its own non-published module outside the
 # workspace, hence GOWORK=off with its replace directives resolving the SDK
 # modules from the local tree.
-modules=(. postgrest auth)
+modules=(. postgrest auth storage)
 
 # Run the integration test packages that belong on the stack that is up. A
 # package under an asuser/es512 directory belongs on the supabase-es512 stack
 # alone, and every other package on the supabase stack alone.
 #
-# Every package in an integrationtest module sits under one of two posture
-# directories, and the stack's keys reach a package by that posture alone. An
-# asuser package acts as a signed-in user: it gets the publishable key only,
-# with SUPABASE_SECRET_KEY unset in its environment by `env -u` so a key
-# exported by the developer's shell cannot leak in. An asproject package acts
-# as the project: it gets both keys. A package under neither directory is
-# refused here rather than run, so no test sits in an undeclared posture.
-# Selection is the package boundary alone - every package `go list` finds,
-# with no -run name filter - so a test can never be silently skipped by its
-# name. The listing is captured before the loop so a failing `go list` stops
-# the script under `set -e` instead of running nothing, and an empty array is
-# never expanded, which bash 3.2 (macOS) refuses under `set -u`.
+# Every package with tests in an integrationtest module sits under one of two
+# posture directories, and the stack's keys reach a package by that posture
+# alone. An asuser package acts as a signed-in user: it gets the publishable
+# key only, with SUPABASE_SECRET_KEY unset in its environment by `env -u` so a
+# key exported by the developer's shell cannot leak in. An asproject package
+# acts as the project: it gets both keys. A package with tests under neither
+# directory is refused here rather than run, so no test sits in an undeclared
+# posture. A package without tests, such as the helpers both postures share,
+# is never run and needs no posture. Selection is the package boundary alone -
+# every package with tests that `go list` finds, with no -run name filter - so
+# a test can never be silently skipped by its name. The listing is captured
+# before the loop so a failing `go list` stops the script under `set -e` and
+# `pipefail` instead of running nothing, and an empty array is never expanded,
+# which bash 3.2 (macOS) refuses under `set -u`.
 run_integration_tests() {
   local module
   echo "==> running integration tests on the ${stack} stack (-race)"
@@ -159,9 +161,9 @@ run_integration_tests() {
     (
       cd "${module}/integrationtest"
       export GOWORK=off
-      packages="$(go list ./...)"
+      packages="$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./... | sed '/^$/d')"
       if [[ -z "${packages}" ]]; then
-        echo "${module}/integrationtest: go list found no packages" >&2
+        echo "${module}/integrationtest: go list found no packages with tests" >&2
         exit 1
       fi
       asuser_packages=()

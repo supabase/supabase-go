@@ -7,8 +7,8 @@ import (
 	"github.com/supabase/supabase-go/core/responses"
 )
 
-// authError is a string-backed error type. Its values can be declared as compile-time constants,
-// are matched with [errors.Is] and cannot be minted outside this package.
+// authError is a string-backed error type. Its values can be declared as compile-time constants
+// and matched with [errors.Is].
 type authError string
 
 func (e authError) Error() string { return "auth: " + string(e) }

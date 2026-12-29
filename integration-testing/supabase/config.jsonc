@@ -1,10 +1,10 @@
 // Minimal local stack for the SDK integration tests, matching the CLI version
 // pinned in scripts/integration-test.sh (SUPABASE_CLI_VERSION).
 //
-// The tests exercise Postgres + PostgREST (the api service) and the auth
-// service, whose end-user sign-in, session and administration endpoints they
-// call. Every other service is disabled. No port is set, so the CLI gives each
-// stack free ports of its own.
+// The tests exercise Postgres + PostgREST (the api service), the auth service,
+// whose end-user sign-in, session and administration endpoints they call, and
+// the storage service, whose buckets they read. Every other service is
+// disabled. No port is set, so the CLI gives each stack free ports of its own.
 {
   "$schema": "https://supabase.com/schemas/config/v1.json",
 
@@ -44,7 +44,11 @@
   },
 
   "storage": {
-    "enabled": false
+    // Vector buckets are on by default, and with them the storage service
+    // runs the vector store's migrations at startup, which nothing here uses.
+    "vector": {
+      "enabled": false
+    }
   },
 
   "edge_runtime": {
