@@ -25,7 +25,10 @@ type recordedRequest struct {
 	apiKey        string
 	authorization string
 	contentType   string
+	cacheControl  string
+	upsert        string
 	body          string
+	contentLength int64
 }
 
 // mockStorageServer stands in for the Storage service, answering every request with one scripted
@@ -54,7 +57,10 @@ func newMockStorageServer(t *testing.T, status int, body string) *mockStorageSer
 			apiKey:        request.Header.Get("apikey"),
 			authorization: request.Header.Get("Authorization"),
 			contentType:   request.Header.Get("Content-Type"),
+			cacheControl:  request.Header.Get("Cache-Control"),
+			upsert:        request.Header.Get("x-upsert"),
 			body:          string(body),
+			contentLength: request.ContentLength,
 		})
 		writer.WriteHeader(mock.status)
 		if _, err := writer.Write([]byte(mock.body)); err != nil {
@@ -87,4 +93,23 @@ func (m *mockStorageServer) client(t *testing.T) *storage.Client {
 		t.Fatalf("New: %v", err)
 	}
 	return client
+}
+
+// roundTripperFunc is an http.RoundTripper standing in for the network, so a test can inspect the
+// request the module built before any of it is sent.
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return f(request)
+}
+
+// countingReader counts the reads made on the reader it wraps.
+type countingReader struct {
+	io.Reader
+	reads int
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	r.reads++
+	return r.Reader.Read(p)
 }

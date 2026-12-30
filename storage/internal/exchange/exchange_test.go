@@ -84,6 +84,46 @@ func TestDoSendsTheBodyAndHeaders(t *testing.T) {
 	}
 }
 
+// TestDoDeclaresTheLengthItIsGiven pins the declared length seam. A body whose type tells net/http
+// nothing is sent chunked, which the server sees as a length of -1, and the same body with a
+// ContentLength on the request is sent with that length declared.
+func TestDoDeclaresTheLengthItIsGiven(t *testing.T) {
+	testCases := []struct {
+		name          string
+		contentLength int64
+		want          int64
+	}{
+		{name: "undeclared", want: -1},
+		{name: "declared", contentLength: 3, want: 3},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			received := make(chan int64, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+				if _, err := io.ReadAll(request.Body); err != nil {
+					t.Errorf("reading the request body: %v", err)
+				}
+				received <- request.ContentLength
+			}))
+			t.Cleanup(server.Close)
+
+			response, err := newClient(t, server, "/storage/v1").Do(t.Context(), exchange.Request{
+				Method:        http.MethodPost,
+				EscapedRoute:  "object/avatars/cat.png",
+				Body:          io.MultiReader(strings.NewReader("cat")),
+				ContentLength: testCase.contentLength,
+			})
+			if err != nil {
+				t.Fatalf("Do: %v", err)
+			}
+			closeBody(t, response)
+			if got := <-received; got != testCase.want {
+				t.Errorf("the server saw a content length of %d, want %d", got, testCase.want)
+			}
+		})
+	}
+}
+
 // TestDoResolvesTheToken pins the resolver seam. An attached resolver's token rides the
 // Authorization header as a Bearer credential, and an exchange with no resolver sends no
 // Authorization header.

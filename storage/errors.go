@@ -18,9 +18,9 @@ func (e storageError) Error() string { return "storage: " + string(e) }
 // ErrMissingBucketID is reported when the given bucket id is empty, before any request is sent.
 const ErrMissingBucketID = storageError("bucket ID is required")
 
-// ErrDotSegment is reported when the given bucket id is "." or "..", before any request is sent.
-// HTTP clients and proxies resolve such a segment out of a path, so the request would have reached
-// another resource than the one named and succeed against it.
+// ErrDotSegment is reported when the given bucket id, or a segment of the given key, is "." or
+// "..", before any request is sent. HTTP clients and proxies resolve such a segment out of a path,
+// so the request would have reached another resource than the one named and succeed against it.
 const ErrDotSegment = storageError("path segment must not be . or ..")
 
 // Error is the typed failure returned when the Storage service answers a request with a non-2xx

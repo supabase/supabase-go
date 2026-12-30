@@ -56,7 +56,7 @@ func TestBucketManagementWithoutAPolicyIsRefused(t *testing.T) {
 	for name, client := range clients {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
-			bucketID := storagetest.UniqueBucketID("refused")
+			bucketID := storagetest.UniqueName("refused")
 
 			created, err := client.CreateBucket(ctx, bucketID)
 			storagetest.AssertServerError(t, created, err, http.StatusBadRequest, http.StatusForbidden, "AccessDenied")

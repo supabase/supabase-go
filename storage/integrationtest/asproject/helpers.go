@@ -3,13 +3,9 @@ package asproject
 import (
 	"context"
 	"errors"
-	"io"
-	"net/http"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/supabase/supabase-go/integration-testing/testkit"
 	"github.com/supabase/supabase-go/storage"
 )
 
@@ -53,30 +49,4 @@ func getBucket(t *testing.T, client *storage.Client, bucketID string) *storage.B
 		t.Fatalf("GetBucket %s: %v", bucketID, err)
 	}
 	return result.Info()
-}
-
-// uploadObject stores a small text file under key in the bucket through the storage service's
-// object route, as the project, so that a test has a file to empty from the bucket. The request
-// carries the secret key on the apikey header.
-func uploadObject(t *testing.T, bucketID, key string) {
-	t.Helper()
-	projectURL, apiKey := testkit.SecretCredentials(t)
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
-		projectURL+"/storage/v1/object/"+bucketID+"/"+key, strings.NewReader("fixture"))
-	if err != nil {
-		t.Fatalf("building the upload request for %s/%s: %v", bucketID, key, err)
-	}
-	request.Header.Set("apikey", apiKey)
-	request.Header.Set("Content-Type", "text/plain")
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		t.Fatalf("uploading %s/%s: %v", bucketID, key, err)
-	}
-	body, err := io.ReadAll(response.Body)
-	if err = errors.Join(err, response.Body.Close()); err != nil {
-		t.Fatalf("reading the upload response for %s/%s: %v", bucketID, key, err)
-	}
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("uploading %s/%s: HTTP %d: %s", bucketID, key, response.StatusCode, body)
-	}
 }

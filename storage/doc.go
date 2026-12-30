@@ -16,6 +16,15 @@
 //	    bucketsettings.WithPublic(true),
 //	    bucketsettings.WithFileSizeLimit(1 << 20))
 //
+// [Client.From] returns the [Bucket] through which a bucket's files are written, where
+// [Bucket.Upload] stores a file and [Bucket.Update] replaces one. The body is an [io.Reader] that
+// is sent as it is read, whatever its size. The content type and cache control stored with the
+// file, the length the request declares and whether an existing file is replaced are options from
+// [github.com/supabase/supabase-go/storage/fileoptions]:
+//
+//	result, err := client.From("avatars").Upload(ctx, "folder/cat.png", file,
+//	    fileoptions.WithContentType("image/png"))
+//
 // Every request authenticates with the project API key, and the Storage service applies the
 // [Row Level Security] policies of the role that key carries. A publishable key alone reads what
 // the project's policies on storage.buckets grant the anon role, which is nothing until the project

@@ -9,5 +9,6 @@ Refer to [GitHub `../DEVELOPMENT.md`](https://github.com/supabase/supabase-go/bl
 
 This new module adds a Storage client for the project's buckets.
 `Client` instances provide methods `ListBuckets`, `GetBucket`, `CreateBucket`, `UpdateBucket`, `EmptyBucket` and `DeleteBucket`.
+`Client.From` returns a `Bucket` with methods `Upload` and `Update` for its files.
 
 With `Client.WithAccessTokenProvider` running any of them as a signed-in user so that user's Row Level Security policies apply.
