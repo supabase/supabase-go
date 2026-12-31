@@ -35,8 +35,8 @@ func AssertServerError[T any](t *testing.T, result *T, err error, httpStatus, se
 	}
 }
 
-// UniqueBucketID returns a bucket id unique to this test run, built from letters, digits and
-// hyphens alone so that it travels in a URL as it is.
-func UniqueBucketID(prefix string) string {
+// UniqueName returns a name unique to this test run, for a bucket id or a key segment, built from
+// prefix, digits and a hyphen so that it travels in a URL as it is.
+func UniqueName(prefix string) string {
 	return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano())
 }

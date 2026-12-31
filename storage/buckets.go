@@ -23,9 +23,9 @@ func (c *Client) ListBuckets(ctx context.Context) (*ListBucketsResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("storage: decoding bucket list: %w", err)
 	}
-	result := &ListBucketsResult{buckets: make([]Bucket, 0, len(parsed))}
+	result := &ListBucketsResult{buckets: make([]BucketInfo, 0, len(parsed))}
 	for _, inner := range parsed {
-		result.buckets = append(result.buckets, Bucket{inner: inner})
+		result.buckets = append(result.buckets, BucketInfo{inner: inner})
 	}
 	return result, nil
 }
@@ -47,56 +47,57 @@ func (c *Client) GetBucket(ctx context.Context, bucketID string) (*GetBucketResu
 	if err != nil {
 		return nil, fmt.Errorf("storage: decoding bucket: %w", err)
 	}
-	return &GetBucketResult{bucket: &Bucket{inner: parsed}}, nil
+	return &GetBucketResult{info: &BucketInfo{inner: parsed}}, nil
 }
 
 // ListBucketsResult is the service's answer to [Client.ListBuckets].
 type ListBucketsResult struct {
-	buckets []Bucket
+	buckets []BucketInfo
 }
 
 // Buckets returns the listed buckets. The result is a copy the caller may retain and modify freely.
-func (r *ListBucketsResult) Buckets() []Bucket { return slices.Clone(r.buckets) }
+func (r *ListBucketsResult) Buckets() []BucketInfo { return slices.Clone(r.buckets) }
 
 // GetBucketResult is the service's answer to [Client.GetBucket].
 type GetBucketResult struct {
-	bucket *Bucket
+	info *BucketInfo
 }
 
-// Bucket returns the fetched bucket.
-func (r *GetBucketResult) Bucket() *Bucket { return r.bucket }
+// Info returns the fetched bucket's description.
+func (r *GetBucketResult) Info() *BucketInfo { return r.info }
 
-// Bucket is one storage bucket as the Storage service holds it. A Bucket is immutable and safe for
+// BucketInfo describes one storage bucket as the Storage service holds it, the answer to
+// [Client.GetBucket] and each entry of [Client.ListBuckets]. A BucketInfo is immutable and safe for
 // concurrent use by multiple goroutines. Timestamp accessors return the zero [time.Time] when the
 // service supplied no value.
-type Bucket struct {
+type BucketInfo struct {
 	inner bucket.Bucket
 }
 
 // ID returns the bucket's unique id, the value every bucket operation takes.
-func (b *Bucket) ID() string { return b.inner.ID() }
+func (b *BucketInfo) ID() string { return b.inner.ID() }
 
 // Name returns the bucket's name.
-func (b *Bucket) Name() string { return b.inner.Name() }
+func (b *BucketInfo) Name() string { return b.inner.Name() }
 
 // IsPublic reports whether anyone can download the bucket's files through their public URLs,
 // without a token. Every other operation on a public bucket still runs under the request's role.
-func (b *Bucket) IsPublic() bool { return b.inner.IsPublic() }
+func (b *BucketInfo) IsPublic() bool { return b.inner.IsPublic() }
 
 // FileSizeLimit returns the largest upload the bucket accepts, in bytes, reporting false when the
 // bucket sets no limit of its own. The project-wide limit applies either way.
-func (b *Bucket) FileSizeLimit() (int64, bool) { return b.inner.FileSizeLimit() }
+func (b *BucketInfo) FileSizeLimit() (int64, bool) { return b.inner.FileSizeLimit() }
 
 // AllowedMIMETypes returns the MIME types the bucket accepts on upload, each a type such as
 // image/png or a wildcard such as image/*, and empty when the bucket restricts none. The result is
 // a copy the caller may retain and modify freely.
-func (b *Bucket) AllowedMIMETypes() []string { return b.inner.AllowedMIMETypes() }
+func (b *BucketInfo) AllowedMIMETypes() []string { return b.inner.AllowedMIMETypes() }
 
 // CreatedAt returns when the bucket was created.
-func (b *Bucket) CreatedAt() time.Time { return b.inner.CreatedAt() }
+func (b *BucketInfo) CreatedAt() time.Time { return b.inner.CreatedAt() }
 
 // UpdatedAt returns the time the service reports as the bucket's last update.
-func (b *Bucket) UpdatedAt() time.Time { return b.inner.UpdatedAt() }
+func (b *BucketInfo) UpdatedAt() time.Time { return b.inner.UpdatedAt() }
 
 // CreateBucket creates a bucket with the given id, which is also its name, applying the settings
 // the options choose. A setting no option chooses takes the service's default. The service answers

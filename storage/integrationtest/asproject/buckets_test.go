@@ -3,6 +3,7 @@ package asproject
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/supabase/supabase-go/integration-testing/testkit"
@@ -28,7 +29,7 @@ var seededBuckets = []expectedBucket{
 }
 
 // assertBucket asserts that got carries expected's settings and the timestamps the service stamps.
-func assertBucket(t *testing.T, got *storage.Bucket, expected expectedBucket) {
+func assertBucket(t *testing.T, got *storage.BucketInfo, expected expectedBucket) {
 	t.Helper()
 	if got.ID() != expected.id || got.Name() != expected.id {
 		t.Errorf("ID and Name = (%q, %q), want both %q", got.ID(), got.Name(), expected.id)
@@ -57,7 +58,7 @@ func TestListBucketsReturnsTheSeededBuckets(t *testing.T) {
 	}
 	buckets := result.Buckets()
 	for _, expected := range seededBuckets {
-		index := slices.IndexFunc(buckets, func(candidate storage.Bucket) bool { return candidate.ID() == expected.id })
+		index := slices.IndexFunc(buckets, func(candidate storage.BucketInfo) bool { return candidate.ID() == expected.id })
 		if index < 0 {
 			t.Errorf("bucket %q is missing from the %d listed", expected.id, len(buckets))
 			continue
@@ -76,7 +77,7 @@ func TestGetBucketReturnsEachSeededBucket(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetBucket: %v", err)
 			}
-			assertBucket(t, result.Bucket(), expected)
+			assertBucket(t, result.Info(), expected)
 		})
 	}
 }
@@ -85,7 +86,7 @@ func TestGetBucketReturnsEachSeededBucket(t *testing.T) {
 // that does not exist answers NoSuchBucket, with the status the service means in ServiceStatus and
 // the 400 it puts on the status line in HTTPStatus.
 func TestGetBucketMissingFailsWithNoSuchBucket(t *testing.T) {
-	bucketID := storagetest.UniqueBucketID("no-such-bucket")
+	bucketID := storagetest.UniqueName("no-such-bucket")
 	result, err := storagetest.NewClient(t, testkit.SecretCredentials).GetBucket(t.Context(), bucketID)
 	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
 }
@@ -96,7 +97,7 @@ func TestGetBucketMissingFailsWithNoSuchBucket(t *testing.T) {
 func TestBucketManagementRoundTrip(t *testing.T) {
 	ctx := t.Context()
 	client := storagetest.NewClient(t, testkit.SecretCredentials)
-	bucketID := storagetest.UniqueBucketID("managed")
+	bucketID := storagetest.UniqueName("managed")
 
 	created, err := client.CreateBucket(ctx, bucketID,
 		bucketsettings.WithFileSizeLimit(1048576),
@@ -122,7 +123,9 @@ func TestBucketManagementRoundTrip(t *testing.T) {
 	expected.mimeTypes = nil
 	assertBucket(t, getBucket(t, client, bucketID), expected)
 
-	uploadObject(t, bucketID, "keep.txt")
+	if _, err = client.From(bucketID).Upload(ctx, "keep.txt", strings.NewReader("fixture")); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
 	deleted, err := client.DeleteBucket(ctx, bucketID)
 	storagetest.AssertServerError(t, deleted, err, http.StatusBadRequest, http.StatusConflict, "ResourceNotEmpty")
 
@@ -139,7 +142,7 @@ func TestBucketManagementRoundTrip(t *testing.T) {
 func TestCreateBucketTwiceFailsWithBucketAlreadyExists(t *testing.T) {
 	ctx := t.Context()
 	client := storagetest.NewClient(t, testkit.SecretCredentials)
-	bucketID := storagetest.UniqueBucketID("duplicate")
+	bucketID := storagetest.UniqueName("duplicate")
 
 	if _, err := client.CreateBucket(ctx, bucketID); err != nil {
 		t.Fatalf("CreateBucket: %v", err)
@@ -153,7 +156,7 @@ func TestCreateBucketTwiceFailsWithBucketAlreadyExists(t *testing.T) {
 func TestBucketWritesCarryTheServiceCodes(t *testing.T) {
 	ctx := t.Context()
 	client := storagetest.NewClient(t, testkit.SecretCredentials)
-	missing := storagetest.UniqueBucketID("no-such-bucket")
+	missing := storagetest.UniqueName("no-such-bucket")
 
 	t.Run("an empty id on create", func(t *testing.T) {
 		result, err := client.CreateBucket(ctx, "")
@@ -161,7 +164,7 @@ func TestBucketWritesCarryTheServiceCodes(t *testing.T) {
 	})
 	t.Run("a size limit above the project's", func(t *testing.T) {
 		// Above the 50 MiB that the stack's storage.file_size_limit defaults to.
-		result, err := client.CreateBucket(ctx, storagetest.UniqueBucketID("too-large"), bucketsettings.WithFileSizeLimit(1<<30))
+		result, err := client.CreateBucket(ctx, storagetest.UniqueName("too-large"), bucketsettings.WithFileSizeLimit(1<<30))
 		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusRequestEntityTooLarge, "EntityTooLarge")
 	})
 	t.Run("an update choosing no setting", func(t *testing.T) {

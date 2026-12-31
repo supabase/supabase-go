@@ -157,6 +157,8 @@ supporting_symbols:
   - storage/bucketsettings.WithAllowedMIMETypes
   - storage/bucketsettings.WithFileSizeLimit
   - storage/bucketsettings.WithPublic
+  - storage/fileoptions.Option
+  - storage/fileoptions.UploadOption
   - supabase.Client
   - supabase.Client.Auth
   - supabase.Client.Database
@@ -930,6 +932,12 @@ features:
       - storage.Error.Error
       - storage.Error.HTTPError
       - storage.Error.ServiceStatus
+  storage.file_buckets.access_bucket:
+    status: implemented
+    symbols:
+      - storage.Client.From
+    supporting_symbols:
+      - storage.Bucket
   storage.file_buckets.create_file_bucket:
     status: implemented
     symbols:
@@ -954,16 +962,16 @@ features:
     symbols:
       - storage.Client.GetBucket
     supporting_symbols:
-      - storage.Bucket
-      - storage.Bucket.AllowedMIMETypes
-      - storage.Bucket.CreatedAt
-      - storage.Bucket.FileSizeLimit
-      - storage.Bucket.ID
-      - storage.Bucket.IsPublic
-      - storage.Bucket.Name
-      - storage.Bucket.UpdatedAt
+      - storage.BucketInfo
+      - storage.BucketInfo.AllowedMIMETypes
+      - storage.BucketInfo.CreatedAt
+      - storage.BucketInfo.FileSizeLimit
+      - storage.BucketInfo.ID
+      - storage.BucketInfo.IsPublic
+      - storage.BucketInfo.Name
+      - storage.BucketInfo.UpdatedAt
       - storage.GetBucketResult
-      - storage.GetBucketResult.Bucket
+      - storage.GetBucketResult.Info
   storage.file_buckets.list_file_buckets:
     status: implemented
     symbols:
@@ -977,3 +985,28 @@ features:
       - storage.Client.UpdateBucket
     supporting_symbols:
       - storage.UpdateBucketResult
+  storage.file_buckets.update_file:
+    status: implemented
+    symbols:
+      - storage.Bucket.Update
+    supporting_symbols:
+      - storage.UpdateFileResult
+      - storage.UpdateFileResult.FullPath
+      - storage.UpdateFileResult.ID
+  storage.file_buckets.upload:
+    status: implemented
+    symbols:
+      - storage.Bucket.Upload
+      - storage/fileoptions.WithUpsert
+    supporting_symbols:
+      - storage.UploadFileResult
+      - storage.UploadFileResult.FullPath
+      - storage.UploadFileResult.ID
+      - storage/fileoptions.WithContentLength
+  storage.file_buckets.upload_with_metadata:
+    status: partially_implemented
+    note: |
+      Arbitrary JSON metadata is not sent.
+    symbols:
+      - storage/fileoptions.WithCacheControl
+      - storage/fileoptions.WithContentType

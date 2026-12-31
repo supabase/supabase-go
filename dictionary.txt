@@ -19,6 +19,7 @@ errcheck
 errgroup
 Errorf
 exhaustruct
+fileoptions
 firefox
 Firestore
 footgun

@@ -44,13 +44,15 @@ func (c Client) WithTokenResolver(resolve TokenResolver) Client {
 }
 
 // Request is one request to send: the HTTP method, the route under the base URL with its segments
-// already percent-encoded, such as "bucket/my%20files", the body, nil for a bodiless request, and
-// the headers the request carries beyond the credentials, nil for none.
+// already percent-encoded, such as "bucket/my%20files", the body, nil for a bodiless request, the
+// length the request declares for the body, zero to leave that to what the body's type tells
+// net/http, and the headers the request carries beyond the credentials, nil for none.
 type Request struct {
-	Method       string
-	EscapedRoute string
-	Body         io.Reader
-	Header       http.Header
+	Method        string
+	EscapedRoute  string
+	Body          io.Reader
+	ContentLength int64
+	Header        http.Header
 }
 
 // Do sends request and returns the response with its body open, which the caller closes. A failed
@@ -73,6 +75,9 @@ func (c Client) Do(ctx context.Context, request Request) (*http.Response, error)
 		ctx, request.Method, c.baseURL.String()+"/"+request.EscapedRoute, request.Body)
 	if err != nil {
 		return nil, fmt.Errorf("storage: building request: %w", err)
+	}
+	if request.ContentLength > 0 {
+		httpRequest.ContentLength = request.ContentLength
 	}
 	for name, values := range request.Header {
 		for _, value := range values {

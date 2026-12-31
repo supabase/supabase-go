@@ -43,3 +43,23 @@ func unreserved(octet byte) bool {
 	return 'a' <= octet && octet <= 'z' || 'A' <= octet && octet <= 'Z' || '0' <= octet && octet <= '9' ||
 		octet == '-' || octet == '.' || octet == '_' || octet == '~'
 }
+
+// objectPath returns the path of the file at key in bucketID, percent-encoded segment by segment.
+// The bucket id is one segment, and key is split at every "/" with each part one segment, so that a
+// "/" in key separates segments and nothing else does. An empty segment, from a leading, trailing
+// or doubled "/" or from an empty key, is kept. It fails with [ErrMissingBucketID] when bucketID is
+// empty and [ErrDotSegment] when bucketID or a segment of key is "." or "..".
+func objectPath(bucketID, key string) (string, error) {
+	bucket, err := bucketSegment(bucketID)
+	if err != nil {
+		return "", err
+	}
+	segments := strings.Split(key, "/")
+	for i, segment := range segments {
+		if segment == "." || segment == ".." {
+			return "", ErrDotSegment
+		}
+		segments[i] = encodeSegment(segment)
+	}
+	return bucket + "/" + strings.Join(segments, "/"), nil
+}

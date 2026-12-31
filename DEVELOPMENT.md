@@ -381,6 +381,8 @@ Entries sit under the type headings Keep a Changelog defines (`### Added`, `### 
 
 Choose the heading from the consumer's side, not the author's. Behavior that departed from a spec or a documented contract was a bug, even when it was built that way on purpose, so bringing it into line is `### Fixed`, and the lead line says so plainly: it aligns our implementation with the spec. Link the spec at the exact commit it was aligned to, never a branch, because specs move.
 
+A module's first release is the exception to the type headings, because there is nothing for it to change from. Its entry describes the module as it first ships, naming the surface and its key entry points in plain sentences rather than bullets, as the `v0.1.0-alpha.1` entries of [`auth`](auth/CHANGELOG.md), [`core`](core/CHANGELOG.md) and [`postgrest`](postgrest/CHANGELOG.md) do. Before that release, the module's unreleased section is that entry, and each change that reaches the module extends it in the same voice, so that it reads as one description of the module once it ships.
+
 Anything a reader can discover from the entry points themselves - signatures, field lists, wire behavior, the content of doc comments - should stay out of the entry, and so should the parameter and result types, options, constants and sentinel errors that arrive with them. Such an identifier earns its own bullet only when it is itself the change, as with a sentinel error that already-released calls start to return. The reader is a consumer deciding whether and how to upgrade, not a reviewer of the work.
 
 ## Concurrency

@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/supabase/supabase-go/storage"
 	"github.com/supabase/supabase-go/storage/bucketsettings"
+	"github.com/supabase/supabase-go/storage/fileoptions"
 )
 
 // ExampleClient_GetBucket reads one bucket's settings with the project's secret key, which sees
@@ -29,7 +31,7 @@ func ExampleClient_GetBucket() {
 		fmt.Println(err)
 		return
 	}
-	avatars := result.Bucket()
+	avatars := result.Info()
 	limit, limited := avatars.FileSizeLimit()
 	fmt.Println(avatars.Name(), avatars.IsPublic(), limit, limited)
 }
@@ -57,4 +59,45 @@ func ExampleClient_CreateBucket() {
 		return
 	}
 	fmt.Println("created", result.Name())
+}
+
+// ExampleBucket_Upload stores a file from disk with the project's secret key, declaring the file's
+// size so that the request carries its length rather than sending the body chunked, naming its
+// content type and branching on the service's error code when the key is already in use. It
+// requires a reachable Supabase project and a file named cat.png, so it is compiled but not run by
+// go test.
+func ExampleBucket_Upload() {
+	client, err := storage.New("https://PROJECT_ID.supabase.co", "sb_secret_...")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	file, err := os.Open("cat.png")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			fmt.Println(closeErr)
+		}
+	}()
+	info, err := file.Stat()
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	result, err := client.From("avatars").Upload(context.Background(), "folder/cat.png", file,
+		fileoptions.WithContentLength(info.Size()),
+		fileoptions.WithContentType("image/png"))
+	if err != nil {
+		if storageError, ok := errors.AsType[*storage.Error](err); ok && storageError.Code == "KeyAlreadyExists" {
+			fmt.Println("folder/cat.png is already in avatars")
+			return
+		}
+		fmt.Println(err)
+		return
+	}
+	fmt.Println("stored", result.FullPath())
 }
