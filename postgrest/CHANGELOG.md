@@ -13,6 +13,8 @@ Refer to [GitHub `../DEVELOPMENT.md`](https://github.com/supabase/supabase-go/bl
 
 The `ErrMissingAccessTokenProvider` error has now been removed.
 
+- Upgrades `core` from `v0.1.0-alpha.6` to `v0.1.0-alpha.7`.
+
 ## `v0.1.0-alpha.7` (2026-12-17)
 
 ### Fixed
