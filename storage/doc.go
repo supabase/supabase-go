@@ -7,6 +7,15 @@
 //	}
 //	limit, limited := result.Bucket().FileSizeLimit()
 //
+// A backend holding the secret key also manages buckets. [Client.CreateBucket] creates one with the
+// settings that [github.com/supabase/supabase-go/storage/bucketsettings] options choose,
+// [Client.UpdateBucket] changes those settings, [Client.EmptyBucket] removes a bucket's files and
+// [Client.DeleteBucket] removes the bucket:
+//
+//	_, err = client.CreateBucket(ctx, "avatars",
+//	    bucketsettings.WithPublic(true),
+//	    bucketsettings.WithFileSizeLimit(1 << 20))
+//
 // Every request authenticates with the project API key, and the Storage service applies the
 // [Row Level Security] policies of the role that key carries. A publishable key alone reads what
 // the project's policies on storage.buckets grant the anon role, which is nothing until the project

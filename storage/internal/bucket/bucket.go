@@ -43,7 +43,7 @@ func (b Bucket) AllowedMIMETypes() []string { return slices.Clone(b.allowedMIMET
 // CreatedAt returns when the bucket was created.
 func (b Bucket) CreatedAt() time.Time { return b.createdAt }
 
-// UpdatedAt returns when the bucket's settings last changed.
+// UpdatedAt returns the time the service reports as the bucket's last update.
 func (b Bucket) UpdatedAt() time.Time { return b.updatedAt }
 
 // wire is one bucket as the service serves it, holding the fields this package decodes.

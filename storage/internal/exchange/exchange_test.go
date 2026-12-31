@@ -40,13 +40,47 @@ func TestDoBuildsTheRouteUnderTheBase(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	response, err := newClient(t, server, "/prefix/storage/v1").Do(t.Context(), http.MethodGet, "bucket/a%21b")
+	response, err := newClient(t, server, "/prefix/storage/v1").Do(t.Context(),
+		exchange.Request{Method: http.MethodGet, EscapedRoute: "bucket/a%21b"})
 	if err != nil {
 		t.Fatalf("Do: %v", err)
 	}
 	closeBody(t, response)
 	if got, want := <-paths, "/prefix/storage/v1/bucket/a%21b"; got != want {
 		t.Errorf("path = %q, want %q", got, want)
+	}
+}
+
+// TestDoSendsTheBodyAndHeaders pins that a request's body and headers reach the wire as given, with
+// the length of a body that can state it.
+func TestDoSendsTheBodyAndHeaders(t *testing.T) {
+	type seen struct {
+		method, contentType, body string
+		contentLength             int64
+	}
+	received := make(chan seen, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		body, err := io.ReadAll(request.Body)
+		if err != nil {
+			t.Errorf("reading the request body: %v", err)
+		}
+		received <- seen{request.Method, request.Header.Get("Content-Type"), string(body), request.ContentLength}
+	}))
+	t.Cleanup(server.Close)
+
+	response, err := newClient(t, server, "/storage/v1").Do(t.Context(), exchange.Request{
+		Method:       http.MethodPost,
+		EscapedRoute: "bucket",
+		Body:         strings.NewReader(`{"id":"avatars"}`),
+		Header:       http.Header{"Content-Type": {"application/json"}},
+	})
+	if err != nil {
+		t.Fatalf("Do: %v", err)
+	}
+	closeBody(t, response)
+	want := seen{http.MethodPost, "application/json", `{"id":"avatars"}`, 16}
+	if got := <-received; got != want {
+		t.Errorf("request = %+v, want %+v", got, want)
 	}
 }
 
@@ -75,7 +109,7 @@ func TestDoResolvesTheToken(t *testing.T) {
 			t.Cleanup(server.Close)
 
 			client := newClient(t, server, "/storage/v1").WithTokenResolver(testCase.resolve)
-			response, err := client.Do(t.Context(), http.MethodGet, "bucket")
+			response, err := client.Do(t.Context(), exchange.Request{Method: http.MethodGet, EscapedRoute: "bucket"})
 			if err != nil {
 				t.Fatalf("Do: %v", err)
 			}
@@ -100,7 +134,7 @@ func TestDoPropagatesResolverErrorsVerbatim(t *testing.T) {
 		return "", sentinel
 	})
 
-	response, err := client.Do(t.Context(), http.MethodGet, "bucket")
+	response, err := client.Do(t.Context(), exchange.Request{Method: http.MethodGet, EscapedRoute: "bucket"})
 	if response != nil || !errors.Is(err, sentinel) {
 		t.Errorf("Do = (%v, %v), want (nil, %v)", response, err, sentinel)
 	}
@@ -119,7 +153,8 @@ func TestDoReturnsAnyAnswer(t *testing.T) {
 		}))
 		t.Cleanup(server.Close)
 
-		response, err := newClient(t, server, "/storage/v1").Do(t.Context(), http.MethodGet, "bucket/missing")
+		response, err := newClient(t, server, "/storage/v1").Do(t.Context(),
+			exchange.Request{Method: http.MethodGet, EscapedRoute: "bucket/missing"})
 		if err != nil {
 			t.Fatalf("Do: %v", err)
 		}
@@ -134,7 +169,7 @@ func TestDoReturnsAnyAnswer(t *testing.T) {
 		client := newClient(t, server, "/storage/v1")
 		server.Close()
 
-		response, err := client.Do(t.Context(), http.MethodGet, "bucket")
+		response, err := client.Do(t.Context(), exchange.Request{Method: http.MethodGet, EscapedRoute: "bucket"})
 		_, isURLError := errors.AsType[*url.Error](err)
 		if response != nil || !isURLError || !strings.HasPrefix(err.Error(), "storage: executing request: ") {
 			t.Errorf("Do = (%v, %v), want nil and a *url.Error wrapped as storage: executing request", response, err)

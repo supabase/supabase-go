@@ -1,20 +1,19 @@
 package asproject
 
 import (
-	"fmt"
 	"net/http"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/supabase/supabase-go/integration-testing/testkit"
 	"github.com/supabase/supabase-go/storage"
+	"github.com/supabase/supabase-go/storage/bucketsettings"
 	"github.com/supabase/supabase-go/storage/integrationtest/internal/storagetest"
 )
 
-// seededBucket is one bucket that integration-testing/supabase/seed.sql creates, with the settings
-// the tests expect to read back. A zero fileSizeLimit means the row sets none.
-type seededBucket struct {
+// expectedBucket is what a test expects a bucket to read back as: its id, its visibility and the
+// two optional settings, where a zero fileSizeLimit means none.
+type expectedBucket struct {
 	id            string
 	public        bool
 	fileSizeLimit int64
@@ -22,14 +21,14 @@ type seededBucket struct {
 }
 
 // seededBuckets lists every bucket seed.sql creates.
-var seededBuckets = []seededBucket{
+var seededBuckets = []expectedBucket{
 	{id: "avatars", fileSizeLimit: 1048576, mimeTypes: []string{"image/png", "image/gif"}},
 	{id: "scores"},
 	{id: "posters", public: true},
 }
 
-// assertSeeded asserts that got carries expected's settings and the timestamps the service stamps.
-func assertSeeded(t *testing.T, got *storage.Bucket, expected seededBucket) {
+// assertBucket asserts that got carries expected's settings and the timestamps the service stamps.
+func assertBucket(t *testing.T, got *storage.Bucket, expected expectedBucket) {
 	t.Helper()
 	if got.ID() != expected.id || got.Name() != expected.id {
 		t.Errorf("ID and Name = (%q, %q), want both %q", got.ID(), got.Name(), expected.id)
@@ -63,7 +62,7 @@ func TestListBucketsReturnsTheSeededBuckets(t *testing.T) {
 			t.Errorf("bucket %q is missing from the %d listed", expected.id, len(buckets))
 			continue
 		}
-		assertSeeded(t, &buckets[index], expected)
+		assertBucket(t, &buckets[index], expected)
 	}
 }
 
@@ -77,7 +76,7 @@ func TestGetBucketReturnsEachSeededBucket(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetBucket: %v", err)
 			}
-			assertSeeded(t, result.Bucket(), expected)
+			assertBucket(t, result.Bucket(), expected)
 		})
 	}
 }
@@ -86,7 +85,99 @@ func TestGetBucketReturnsEachSeededBucket(t *testing.T) {
 // that does not exist answers NoSuchBucket, with the status the service means in ServiceStatus and
 // the 400 it puts on the status line in HTTPStatus.
 func TestGetBucketMissingFailsWithNoSuchBucket(t *testing.T) {
-	bucketID := fmt.Sprintf("no-such-bucket-%d", time.Now().UnixNano())
+	bucketID := storagetest.UniqueBucketID("no-such-bucket")
 	result, err := storagetest.NewClient(t, testkit.SecretCredentials).GetBucket(t.Context(), bucketID)
 	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
+}
+
+// TestBucketManagementRoundTrip takes a bucket through its life as the project. It is created with
+// a size limit and an allowlist, read back, made public without disturbing the other two settings,
+// relieved of its allowlist, refused deletion while it holds a file, then emptied and deleted.
+func TestBucketManagementRoundTrip(t *testing.T) {
+	ctx := t.Context()
+	client := storagetest.NewClient(t, testkit.SecretCredentials)
+	bucketID := storagetest.UniqueBucketID("managed")
+
+	created, err := client.CreateBucket(ctx, bucketID,
+		bucketsettings.WithFileSizeLimit(1048576),
+		bucketsettings.WithAllowedMIMETypes("image/png", "image/gif"))
+	if err != nil {
+		t.Fatalf("CreateBucket: %v", err)
+	}
+	if created.Name() != bucketID {
+		t.Errorf("CreateBucket named the bucket %q, want %q", created.Name(), bucketID)
+	}
+	expected := expectedBucket{id: bucketID, fileSizeLimit: 1048576, mimeTypes: []string{"image/png", "image/gif"}}
+	assertBucket(t, getBucket(t, client, bucketID), expected)
+
+	if _, err = client.UpdateBucket(ctx, bucketID, bucketsettings.WithPublic(true)); err != nil {
+		t.Fatalf("UpdateBucket to public: %v", err)
+	}
+	expected.public = true
+	assertBucket(t, getBucket(t, client, bucketID), expected)
+
+	if _, err = client.UpdateBucket(ctx, bucketID, bucketsettings.WithAllowedMIMETypes()); err != nil {
+		t.Fatalf("UpdateBucket lifting the allowlist: %v", err)
+	}
+	expected.mimeTypes = nil
+	assertBucket(t, getBucket(t, client, bucketID), expected)
+
+	uploadObject(t, bucketID, "keep.txt")
+	deleted, err := client.DeleteBucket(ctx, bucketID)
+	storagetest.AssertServerError(t, deleted, err, http.StatusBadRequest, http.StatusConflict, "ResourceNotEmpty")
+
+	if _, err = client.EmptyBucket(ctx, bucketID); err != nil {
+		t.Fatalf("EmptyBucket: %v", err)
+	}
+	deleteOnceEmptied(t, client, bucketID)
+	result, err := client.GetBucket(ctx, bucketID)
+	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
+}
+
+// TestCreateBucketTwiceFailsWithBucketAlreadyExists pins the duplicate's code against the real
+// service, whatever settings the second creation chooses.
+func TestCreateBucketTwiceFailsWithBucketAlreadyExists(t *testing.T) {
+	ctx := t.Context()
+	client := storagetest.NewClient(t, testkit.SecretCredentials)
+	bucketID := storagetest.UniqueBucketID("duplicate")
+
+	if _, err := client.CreateBucket(ctx, bucketID); err != nil {
+		t.Fatalf("CreateBucket: %v", err)
+	}
+	result, err := client.CreateBucket(ctx, bucketID, bucketsettings.WithPublic(true))
+	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusConflict, "BucketAlreadyExists")
+}
+
+// TestBucketWritesCarryTheServiceCodes pins the code and both statuses the service answers each
+// refusal with, as the project, for the inputs the module sends without judging them.
+func TestBucketWritesCarryTheServiceCodes(t *testing.T) {
+	ctx := t.Context()
+	client := storagetest.NewClient(t, testkit.SecretCredentials)
+	missing := storagetest.UniqueBucketID("no-such-bucket")
+
+	t.Run("an empty id on create", func(t *testing.T) {
+		result, err := client.CreateBucket(ctx, "")
+		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusBadRequest, "InvalidBucketName")
+	})
+	t.Run("a size limit above the project's", func(t *testing.T) {
+		// Above the 50 MiB that the stack's storage.file_size_limit defaults to.
+		result, err := client.CreateBucket(ctx, storagetest.UniqueBucketID("too-large"), bucketsettings.WithFileSizeLimit(1<<30))
+		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusRequestEntityTooLarge, "EntityTooLarge")
+	})
+	t.Run("an update choosing no setting", func(t *testing.T) {
+		result, err := client.UpdateBucket(ctx, "scores")
+		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusBadRequest, "InvalidRequest")
+	})
+	t.Run("an update of a bucket that does not exist", func(t *testing.T) {
+		result, err := client.UpdateBucket(ctx, missing, bucketsettings.WithPublic(true))
+		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
+	})
+	t.Run("emptying a bucket that does not exist", func(t *testing.T) {
+		result, err := client.EmptyBucket(ctx, missing)
+		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
+	})
+	t.Run("deleting a bucket that does not exist", func(t *testing.T) {
+		result, err := client.DeleteBucket(ctx, missing)
+		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
+	})
 }
