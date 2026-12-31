@@ -81,33 +81,31 @@ func TestSignInWithOTPRequestShape(t *testing.T) {
 	}
 }
 
-func TestSignInWithOTPAnswers(t *testing.T) {
-	t.Run("an email send answers an empty result", func(t *testing.T) {
-		server := newSessionServer(t)
-		result, err := server.client(t).SignInWithOTPByEmail(t.Context(), "ada@example.com")
-		if err != nil || result == nil {
-			t.Errorf("SignInWithOTPByEmail = (%v, %v), want the empty result", result, err)
-		}
-	})
+func TestSignInWithOTPByEmailAnswersAnEmptyResult(t *testing.T) {
+	server := newSessionServer(t)
+	result, err := server.client(t).SignInWithOTPByEmail(t.Context(), "ada@example.com")
+	if err != nil || result == nil {
+		t.Errorf("SignInWithOTPByEmail = (%v, %v), want the empty result", result, err)
+	}
+}
 
-	t.Run("a phone send answers an empty result", func(t *testing.T) {
-		server := newSessionServer(t)
-		server.script(otpPath, answer{status: http.StatusOK, body: `{"message_id":"test-otp"}`})
-		result, err := server.client(t).SignInWithOTPByPhone(t.Context(), "15551234567")
-		if err != nil || result == nil {
-			t.Errorf("SignInWithOTPByPhone = (%v, %v), want the empty result", result, err)
-		}
-	})
+func TestSignInWithOTPByPhoneAnswersAnEmptyResult(t *testing.T) {
+	server := newSessionServer(t)
+	server.script(otpPath, answer{status: http.StatusOK, body: `{"message_id":"test-otp"}`})
+	result, err := server.client(t).SignInWithOTPByPhone(t.Context(), "15551234567")
+	if err != nil || result == nil {
+		t.Errorf("SignInWithOTPByPhone = (%v, %v), want the empty result", result, err)
+	}
+}
 
-	t.Run("an address with no account is the server's error without user creation", func(t *testing.T) {
-		server := newSessionServer(t)
-		server.script(otpPath, otpDisabled.answer())
-		result, err := server.client(t).SignInWithOTPByEmail(t.Context(), "nobody@example.com", otp.WithoutUserCreation())
-		if result != nil {
-			t.Errorf("result = %+v, want nil beside an error", result)
-		}
-		assertServerError(t, err, otpDisabled)
-	})
+func TestSignInWithOTPWithoutUserCreationIsTheServersErrorForAnAddressWithNoAccount(t *testing.T) {
+	server := newSessionServer(t)
+	server.script(otpPath, otpDisabled.answer())
+	result, err := server.client(t).SignInWithOTPByEmail(t.Context(), "nobody@example.com", otp.WithoutUserCreation())
+	if result != nil {
+		t.Errorf("result = %+v, want nil beside an error", result)
+	}
+	assertServerError(t, err, otpDisabled)
 }
 
 func TestVerifyOTPRequestShape(t *testing.T) {
@@ -149,38 +147,36 @@ func TestVerifyOTPRequestShape(t *testing.T) {
 	}
 }
 
-func TestVerifyOTPAnswers(t *testing.T) {
-	t.Run("a redeemed code signs its user in", func(t *testing.T) {
-		server := newSessionServer(t)
-		result, err := server.client(t).VerifyOTPByEmail(t.Context(), "ada@example.com", "123456", otp.TypeEmail)
-		if err != nil {
-			t.Fatalf("VerifyOTPByEmail: %v", err)
-		}
-		if result.Session() == nil {
-			t.Fatal("Session() = nil, want the session the server answered with")
-		}
-		assertHoldsMinted(t, server, result.Session(), 0)
-	})
+func TestVerifyOTPSignsItsUserIn(t *testing.T) {
+	server := newSessionServer(t)
+	result, err := server.client(t).VerifyOTPByEmail(t.Context(), "ada@example.com", "123456", otp.TypeEmail)
+	if err != nil {
+		t.Fatalf("VerifyOTPByEmail: %v", err)
+	}
+	if result.Session() == nil {
+		t.Fatal("Session() = nil, want the session the server answered with")
+	}
+	assertHoldsMinted(t, server, result.Session(), 0)
+}
 
-	t.Run("a confirmation accepted without a sign-in carries no session", func(t *testing.T) {
-		server := newSessionServer(t)
-		server.script(verifyPath, answer{status: http.StatusOK, body: `{"msg":"Confirmation link accepted. Please proceed to confirm link sent to the other email","code":"200"}`})
-		result, err := server.client(t).VerifyOTPByTokenHash(t.Context(), "hash", otp.TypeEmailChange)
-		if err != nil {
-			t.Fatalf("VerifyOTPByTokenHash: %v", err)
-		}
-		if result.Session() != nil {
-			t.Errorf("Session() = %+v, want nil for the first of two confirmations", result.Session())
-		}
-	})
+func TestVerifyOTPOfAConfirmationAcceptedWithoutASignInCarriesNoSession(t *testing.T) {
+	server := newSessionServer(t)
+	server.script(verifyPath, answer{status: http.StatusOK, body: `{"msg":"Confirmation link accepted. Please proceed to confirm link sent to the other email","code":"200"}`})
+	result, err := server.client(t).VerifyOTPByTokenHash(t.Context(), "hash", otp.TypeEmailChange)
+	if err != nil {
+		t.Fatalf("VerifyOTPByTokenHash: %v", err)
+	}
+	if result.Session() != nil {
+		t.Errorf("Session() = %+v, want nil for the first of two confirmations", result.Session())
+	}
+}
 
-	t.Run("a wrong or expired code is the server's error", func(t *testing.T) {
-		server := newSessionServer(t)
-		server.script(verifyPath, otpExpired.answer())
-		result, err := server.client(t).VerifyOTPByEmail(t.Context(), "ada@example.com", "123456", otp.TypeEmail)
-		if result != nil {
-			t.Errorf("result = %+v, want nil beside an error", result)
-		}
-		assertServerError(t, err, otpExpired)
-	})
+func TestVerifyOTPOfAWrongOrExpiredCodeIsTheServersError(t *testing.T) {
+	server := newSessionServer(t)
+	server.script(verifyPath, otpExpired.answer())
+	result, err := server.client(t).VerifyOTPByEmail(t.Context(), "ada@example.com", "123456", otp.TypeEmail)
+	if result != nil {
+		t.Errorf("result = %+v, want nil beside an error", result)
+	}
+	assertServerError(t, err, otpExpired)
 }

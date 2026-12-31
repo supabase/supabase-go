@@ -92,47 +92,45 @@ func TestSignUpRequiresEmailOrPhone(t *testing.T) {
 	}
 }
 
-func TestSignUpParsesTheAnswer(t *testing.T) {
-	t.Run("a confirmed account carries its session", func(t *testing.T) {
-		server := newSessionServer(t)
-		result, err := server.client(t).SignUpByEmail(t.Context(), "ada@example.com", "pw")
-		if err != nil {
-			t.Fatalf("SignUpByEmail: %v", err)
-		}
-		if result.Session() == nil {
-			t.Fatal("Session() = nil, want the session the server answered with")
-		}
-		assertHoldsMinted(t, server, result.Session(), 0)
-		if user := result.User(); user == nil || user.ID() != sessionUserID {
-			t.Errorf("User() = %+v, want the served user", user)
-		}
-	})
+func TestSignUpOfAConfirmedAccountCarriesItsSession(t *testing.T) {
+	server := newSessionServer(t)
+	result, err := server.client(t).SignUpByEmail(t.Context(), "ada@example.com", "pw")
+	if err != nil {
+		t.Fatalf("SignUpByEmail: %v", err)
+	}
+	if result.Session() == nil {
+		t.Fatal("Session() = nil, want the session the server answered with")
+	}
+	assertHoldsMinted(t, server, result.Session(), 0)
+	if user := result.User(); user == nil || user.ID() != sessionUserID {
+		t.Errorf("User() = %+v, want the served user", user)
+	}
+}
 
-	t.Run("a pending confirmation carries the user and no session", func(t *testing.T) {
-		server := newSessionServer(t)
-		server.script(signupPath, answer{status: http.StatusOK, body: sessionUserDocument})
-		result, err := server.client(t).SignUpByEmail(t.Context(), "ada@example.com", "pw")
-		if err != nil {
-			t.Fatalf("SignUpByEmail: %v", err)
-		}
-		if result.Session() != nil {
-			t.Errorf("Session() = %+v, want nil while the confirmation is pending", result.Session())
-		}
-		if user := result.User(); user == nil || user.ID() != sessionUserID || user.Email() != "ada@example.com" {
-			t.Errorf("User() = %+v, want the served user", user)
-		}
-		if hits := server.requestsTo(tokenPath); len(hits) != 0 {
-			t.Errorf("token requests = %d, want none: a pending confirmation is not a sign-in", len(hits))
-		}
-	})
+func TestSignUpWithAPendingConfirmationCarriesTheUserAndNoSession(t *testing.T) {
+	server := newSessionServer(t)
+	server.script(signupPath, answer{status: http.StatusOK, body: sessionUserDocument})
+	result, err := server.client(t).SignUpByEmail(t.Context(), "ada@example.com", "pw")
+	if err != nil {
+		t.Fatalf("SignUpByEmail: %v", err)
+	}
+	if result.Session() != nil {
+		t.Errorf("Session() = %+v, want nil while the confirmation is pending", result.Session())
+	}
+	if user := result.User(); user == nil || user.ID() != sessionUserID || user.Email() != "ada@example.com" {
+		t.Errorf("User() = %+v, want the served user", user)
+	}
+	if hits := server.requestsTo(tokenPath); len(hits) != 0 {
+		t.Errorf("token requests = %d, want none: a pending confirmation is not a sign-in", len(hits))
+	}
+}
 
-	t.Run("a rejection is the server's error", func(t *testing.T) {
-		server := newSessionServer(t)
-		server.script(signupPath, weakPassword.answer())
-		result, err := server.client(t).SignUpByEmail(t.Context(), "ada@example.com", "pw")
-		if result != nil {
-			t.Errorf("result = %+v, want nil beside an error", result)
-		}
-		assertServerError(t, err, weakPassword)
-	})
+func TestSignUpRejectedIsTheServersError(t *testing.T) {
+	server := newSessionServer(t)
+	server.script(signupPath, weakPassword.answer())
+	result, err := server.client(t).SignUpByEmail(t.Context(), "ada@example.com", "pw")
+	if result != nil {
+		t.Errorf("result = %+v, want nil beside an error", result)
+	}
+	assertServerError(t, err, weakPassword)
 }

@@ -32,14 +32,20 @@ func TestUploadOverTheBucketLimitFailsWithEntityTooLarge(t *testing.T) {
 	}()
 	seventeen := make([]byte, 17)
 
-	t.Run("a declared length", func(t *testing.T) {
-		result, err := client.From(bucketID).Upload(ctx, "declared.bin", bytes.NewReader(seventeen))
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusRequestEntityTooLarge, "EntityTooLarge")
-	})
-	t.Run("an undeclared length", func(t *testing.T) {
-		result, err := client.From(bucketID).Upload(ctx, "chunked.bin", io.MultiReader(bytes.NewReader(seventeen)))
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusRequestEntityTooLarge, "EntityTooLarge")
-	})
+	testCases := []struct {
+		name string
+		key  string
+		body io.Reader
+	}{
+		{name: "a declared length", key: "declared.bin", body: bytes.NewReader(seventeen)},
+		{name: "an undeclared length", key: "chunked.bin", body: io.MultiReader(bytes.NewReader(seventeen))},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			result, err := client.From(bucketID).Upload(ctx, testCase.key, testCase.body)
+			storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusRequestEntityTooLarge, "EntityTooLarge")
+		})
+	}
 }
 
 // TestUploadOfADisallowedTypeFailsWithInvalidMimeType uploads to avatars, which the seed limits to
@@ -64,19 +70,28 @@ func TestUploadOfADisallowedTypeFailsWithInvalidMimeType(t *testing.T) {
 // holding a "%" or an empty one, is InvalidKey. The empty key stays on the object route, since the
 // trailing "/" of the path is sent, so the service names the fault.
 func TestUploadRefusalsCarryTheServiceCodes(t *testing.T) {
-	ctx := t.Context()
 	client := storagetest.NewClient(t, testkit.SecretCredentials)
-
-	t.Run("a bucket that does not exist", func(t *testing.T) {
-		result, err := client.From(storagetest.UniqueName("no-such-bucket")).Upload(ctx, "cat.png", strings.NewReader("cat"))
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
-	})
-	t.Run("a key with a percent sign", func(t *testing.T) {
-		result, err := client.From("scores").Upload(ctx, "100%.png", strings.NewReader("cat"))
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusBadRequest, "InvalidKey")
-	})
-	t.Run("an empty key", func(t *testing.T) {
-		result, err := client.From("scores").Upload(ctx, "", strings.NewReader("cat"))
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusBadRequest, "InvalidKey")
-	})
+	testCases := []struct {
+		name          string
+		bucketID      string
+		key           string
+		serviceStatus int
+		code          string
+	}{
+		{
+			name:          "a bucket that does not exist",
+			bucketID:      storagetest.UniqueName("no-such-bucket"),
+			key:           "cat.png",
+			serviceStatus: http.StatusNotFound,
+			code:          "NoSuchBucket",
+		},
+		{name: "a key with a percent sign", bucketID: "scores", key: "100%.png", serviceStatus: http.StatusBadRequest, code: "InvalidKey"},
+		{name: "an empty key", bucketID: "scores", key: "", serviceStatus: http.StatusBadRequest, code: "InvalidKey"},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			result, err := client.From(testCase.bucketID).Upload(t.Context(), testCase.key, strings.NewReader("cat"))
+			storagetest.AssertServerError(t, result, err, http.StatusBadRequest, testCase.serviceStatus, testCase.code)
+		})
+	}
 }

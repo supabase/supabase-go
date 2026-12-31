@@ -103,60 +103,58 @@ func (b *synchronizedBuffer) String() string {
 }
 
 func TestAddEventListenerDeliversTheInitialSessionFirst(t *testing.T) {
-	t.Run("on a live session", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			server := newInProcessSessionServer(t)
-			session := server.signIn(t, server.client(t), time.Hour)
-			recorder := recordEvents(t, session)
-			assertEvents(t, recorder, auth.SessionEventInitialSession)
-			if events := recorder.recorded(); events[0].SignOutReason() != "" {
-				t.Errorf("the initial event carries reason %q, want none", events[0].SignOutReason())
-			}
+	synctest.Test(t, func(t *testing.T) {
+		server := newInProcessSessionServer(t)
+		session := server.signIn(t, server.client(t), time.Hour)
+		recorder := recordEvents(t, session)
+		assertEvents(t, recorder, auth.SessionEventInitialSession)
+		if events := recorder.recorded(); events[0].SignOutReason() != "" {
+			t.Errorf("the initial event carries reason %q, want none", events[0].SignOutReason())
+		}
 
-			if _, err := session.Refresh(t.Context()); err != nil {
-				t.Fatalf("Refresh: %v", err)
-			}
-			assertEvents(t, recorder, auth.SessionEventInitialSession, auth.SessionEventTokenRefreshed)
-		})
+		if _, err := session.Refresh(t.Context()); err != nil {
+			t.Fatalf("Refresh: %v", err)
+		}
+		assertEvents(t, recorder, auth.SessionEventInitialSession, auth.SessionEventTokenRefreshed)
 	})
+}
 
-	t.Run("on an ended session, alone", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			server := newInProcessSessionServer(t)
-			session := server.signIn(t, server.client(t), time.Hour)
-			if _, err := session.SignOut(t.Context()); err != nil {
-				t.Fatalf("SignOut: %v", err)
-			}
-			recorder := recordEvents(t, session)
-			assertEvents(t, recorder, auth.SessionEventInitialSession)
-			if events := recorder.recorded(); events[0].SignOutReason() != "" {
-				t.Errorf("the initial event carries reason %q, want none", events[0].SignOutReason())
-			}
-		})
+func TestAddEventListenerOnAnEndedSessionDeliversTheInitialSessionAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := newInProcessSessionServer(t)
+		session := server.signIn(t, server.client(t), time.Hour)
+		if _, err := session.SignOut(t.Context()); err != nil {
+			t.Fatalf("SignOut: %v", err)
+		}
+		recorder := recordEvents(t, session)
+		assertEvents(t, recorder, auth.SessionEventInitialSession)
+		if events := recorder.recorded(); events[0].SignOutReason() != "" {
+			t.Errorf("the initial event carries reason %q, want none", events[0].SignOutReason())
+		}
 	})
+}
 
-	t.Run("not on the zero Session", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			var session auth.Session
-			recorder := recordEvents(t, &session)
-			remove := session.AddEventListener(recorder.record)
-			remove()
-			remove()
-			assertEvents(t, recorder)
-		})
+func TestAddEventListenerOnTheZeroSessionDeliversNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var session auth.Session
+		recorder := recordEvents(t, &session)
+		remove := session.AddEventListener(recorder.record)
+		remove()
+		remove()
+		assertEvents(t, recorder)
 	})
+}
 
-	t.Run("a nil listener adds nothing", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			server := newInProcessSessionServer(t)
-			session := server.signIn(t, server.client(t), time.Hour)
-			remove := session.AddEventListener(nil)
-			remove()
-			if _, err := session.Refresh(t.Context()); err != nil {
-				t.Fatalf("Refresh: %v", err)
-			}
-			synctest.Wait()
-		})
+func TestAddEventListenerWithANilListenerAddsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := newInProcessSessionServer(t)
+		session := server.signIn(t, server.client(t), time.Hour)
+		remove := session.AddEventListener(nil)
+		remove()
+		if _, err := session.Refresh(t.Context()); err != nil {
+			t.Fatalf("Refresh: %v", err)
+		}
+		synctest.Wait()
 	})
 }
 
@@ -288,116 +286,112 @@ func TestSignedOutEventCarriesTheReason(t *testing.T) {
 			})
 		})
 	}
+}
 
-	t.Run("SignOut with WithOthersScope emits nothing", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			server := newInProcessSessionServer(t)
-			session := server.signIn(t, server.client(t), time.Hour)
-			recorder := recordEvents(t, session)
-			if _, err := session.SignOut(t.Context(), signout.WithOthersScope()); err != nil {
-				t.Fatalf("SignOut: %v", err)
-			}
-			assertEvents(t, recorder, auth.SessionEventInitialSession)
-			assertHoldsMinted(t, server, session, 0)
-		})
+func TestSignOutWithOthersScopeEmitsNoEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := newInProcessSessionServer(t)
+		session := server.signIn(t, server.client(t), time.Hour)
+		recorder := recordEvents(t, session)
+		if _, err := session.SignOut(t.Context(), signout.WithOthersScope()); err != nil {
+			t.Fatalf("SignOut: %v", err)
+		}
+		assertEvents(t, recorder, auth.SessionEventInitialSession)
+		assertHoldsMinted(t, server, session, 0)
 	})
 }
 
-func TestListenerMayCallTheSession(t *testing.T) {
-	t.Run("a Refresh from inside a delivery", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			server := newInProcessSessionServer(t)
-			session := server.signIn(t, server.client(t), time.Hour)
-			recorder := &eventRecorder{}
-			var once sync.Once
-			t.Cleanup(session.AddEventListener(func(event auth.SessionEvent) {
-				recorder.record(event)
-				if event.Name() == auth.SessionEventTokenRefreshed {
-					once.Do(func() {
-						if _, err := session.Refresh(t.Context()); err != nil {
-							t.Errorf("Refresh from inside the listener: %v", err)
-						}
-					})
-				}
-			}))
+func TestAListenerMayRefreshFromInsideADelivery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := newInProcessSessionServer(t)
+		session := server.signIn(t, server.client(t), time.Hour)
+		recorder := &eventRecorder{}
+		var once sync.Once
+		t.Cleanup(session.AddEventListener(func(event auth.SessionEvent) {
+			recorder.record(event)
+			if event.Name() == auth.SessionEventTokenRefreshed {
+				once.Do(func() {
+					if _, err := session.Refresh(t.Context()); err != nil {
+						t.Errorf("Refresh from inside the listener: %v", err)
+					}
+				})
+			}
+		}))
 
-			if _, err := session.Refresh(t.Context()); err != nil {
-				t.Fatalf("Refresh: %v", err)
-			}
-			assertEvents(t, recorder, auth.SessionEventInitialSession, auth.SessionEventTokenRefreshed, auth.SessionEventTokenRefreshed)
-			if hits := server.requestsTo(tokenPath); len(hits) != 3 {
-				t.Errorf("token requests = %d, want the sign-in, the refresh and the one the listener made", len(hits))
-			}
-			assertHoldsMinted(t, server, session, 2)
-		})
+		if _, err := session.Refresh(t.Context()); err != nil {
+			t.Fatalf("Refresh: %v", err)
+		}
+		assertEvents(t, recorder, auth.SessionEventInitialSession, auth.SessionEventTokenRefreshed, auth.SessionEventTokenRefreshed)
+		if hits := server.requestsTo(tokenPath); len(hits) != 3 {
+			t.Errorf("token requests = %d, want the sign-in, the refresh and the one the listener made", len(hits))
+		}
+		assertHoldsMinted(t, server, session, 2)
 	})
+}
 
-	t.Run("a panic is recovered, logged and followed by the next event", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			server := newInProcessSessionServer(t)
-			logged := &synchronizedBuffer{}
-			client := server.client(t, configuration.WithLogger(slog.New(slog.NewTextHandler(logged, nil))))
-			session := server.signIn(t, client, time.Hour)
-			recorder := &eventRecorder{}
-			t.Cleanup(session.AddEventListener(func(event auth.SessionEvent) {
-				recorder.record(event)
-				if len(recorder.recorded()) == 1 {
-					panic("listener failure")
-				}
-			}))
-			assertEvents(t, recorder, auth.SessionEventInitialSession)
-			if output := logged.String(); !strings.Contains(output, "level=ERROR") || !strings.Contains(output, "session listener panicked") || !strings.Contains(output, "listener failure") || !strings.Contains(output, "event=InitialSession") {
-				t.Errorf("logged %q, want the panic logged at ERROR with its event and value", output)
+func TestAListenersPanicIsRecoveredLoggedAndFollowedByTheNextEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := newInProcessSessionServer(t)
+		logged := &synchronizedBuffer{}
+		client := server.client(t, configuration.WithLogger(slog.New(slog.NewTextHandler(logged, nil))))
+		session := server.signIn(t, client, time.Hour)
+		recorder := &eventRecorder{}
+		t.Cleanup(session.AddEventListener(func(event auth.SessionEvent) {
+			recorder.record(event)
+			if len(recorder.recorded()) == 1 {
+				panic("listener failure")
 			}
+		}))
+		assertEvents(t, recorder, auth.SessionEventInitialSession)
+		if output := logged.String(); !strings.Contains(output, "level=ERROR") || !strings.Contains(output, "session listener panicked") || !strings.Contains(output, "listener failure") || !strings.Contains(output, "event=InitialSession") {
+			t.Errorf("logged %q, want the panic logged at ERROR with its event and value", output)
+		}
 
-			if _, err := session.Refresh(t.Context()); err != nil {
-				t.Fatalf("Refresh: %v", err)
-			}
-			assertEvents(t, recorder, auth.SessionEventInitialSession, auth.SessionEventTokenRefreshed)
-		})
+		if _, err := session.Refresh(t.Context()); err != nil {
+			t.Fatalf("Refresh: %v", err)
+		}
+		assertEvents(t, recorder, auth.SessionEventInitialSession, auth.SessionEventTokenRefreshed)
 	})
 }
 
 func TestRemovingAListenerStopsDelivery(t *testing.T) {
-	t.Run("after the call nothing more is delivered, and repeating it does nothing", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			server := newInProcessSessionServer(t)
-			session := server.signIn(t, server.client(t), time.Hour)
-			recorder := &eventRecorder{}
-			remove := session.AddEventListener(recorder.record)
-			assertEvents(t, recorder, auth.SessionEventInitialSession)
+	synctest.Test(t, func(t *testing.T) {
+		server := newInProcessSessionServer(t)
+		session := server.signIn(t, server.client(t), time.Hour)
+		recorder := &eventRecorder{}
+		remove := session.AddEventListener(recorder.record)
+		assertEvents(t, recorder, auth.SessionEventInitialSession)
 
-			remove()
-			if _, err := session.Refresh(t.Context()); err != nil {
-				t.Fatalf("Refresh: %v", err)
-			}
-			assertEvents(t, recorder, auth.SessionEventInitialSession)
-			remove()
-			if _, err := session.SignOut(t.Context()); err != nil {
-				t.Fatalf("SignOut: %v", err)
-			}
-			assertEvents(t, recorder, auth.SessionEventInitialSession)
-		})
+		remove()
+		if _, err := session.Refresh(t.Context()); err != nil {
+			t.Fatalf("Refresh: %v", err)
+		}
+		assertEvents(t, recorder, auth.SessionEventInitialSession)
+		remove()
+		if _, err := session.SignOut(t.Context()); err != nil {
+			t.Fatalf("SignOut: %v", err)
+		}
+		assertEvents(t, recorder, auth.SessionEventInitialSession)
 	})
+}
 
-	t.Run("from inside the listener", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			server := newInProcessSessionServer(t)
-			session := server.signIn(t, server.client(t), time.Hour)
-			recorder := &eventRecorder{}
-			registered := make(chan func(), 1)
-			remove := session.AddEventListener(func(event auth.SessionEvent) {
-				recorder.record(event)
-				(<-registered)()
-			})
-			registered <- remove
-			assertEvents(t, recorder, auth.SessionEventInitialSession)
-
-			if _, err := session.Refresh(t.Context()); err != nil {
-				t.Fatalf("Refresh: %v", err)
-			}
-			assertEvents(t, recorder, auth.SessionEventInitialSession)
+func TestAListenerMayRemoveItselfFromInsideADelivery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := newInProcessSessionServer(t)
+		session := server.signIn(t, server.client(t), time.Hour)
+		recorder := &eventRecorder{}
+		registered := make(chan func(), 1)
+		remove := session.AddEventListener(func(event auth.SessionEvent) {
+			recorder.record(event)
+			(<-registered)()
 		})
+		registered <- remove
+		assertEvents(t, recorder, auth.SessionEventInitialSession)
+
+		if _, err := session.Refresh(t.Context()); err != nil {
+			t.Fatalf("Refresh: %v", err)
+		}
+		assertEvents(t, recorder, auth.SessionEventInitialSession)
 	})
 }
 

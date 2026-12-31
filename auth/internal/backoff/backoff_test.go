@@ -58,30 +58,28 @@ func TestWaitsSumToEightyOneSecondsWithoutVariation(t *testing.T) {
 	}
 }
 
-func TestSleep(t *testing.T) {
-	t.Run("a full pause returns nil", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			start := time.Now()
-			if err := backoff.Sleep(t.Context(), 30*time.Second); err != nil {
-				t.Errorf("Sleep = %v, want nil", err)
-			}
-			if elapsed := time.Since(start); elapsed != 30*time.Second {
-				t.Errorf("Sleep paused for %v, want 30s", elapsed)
-			}
-		})
+func TestSleepReturnsNilAfterAFullPause(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		if err := backoff.Sleep(t.Context(), 30*time.Second); err != nil {
+			t.Errorf("Sleep = %v, want nil", err)
+		}
+		if elapsed := time.Since(start); elapsed != 30*time.Second {
+			t.Errorf("Sleep paused for %v, want 30s", elapsed)
+		}
 	})
+}
 
-	t.Run("a context that ends first returns its error", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			defer cancel()
-			start := time.Now()
-			if err := backoff.Sleep(ctx, 30*time.Second); !errors.Is(err, context.DeadlineExceeded) {
-				t.Errorf("Sleep = %v, want context.DeadlineExceeded", err)
-			}
-			if elapsed := time.Since(start); elapsed != time.Second {
-				t.Errorf("Sleep paused for %v, want the context's second", elapsed)
-			}
-		})
+func TestSleepReturnsTheContextsErrorWhenItEndsFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		start := time.Now()
+		if err := backoff.Sleep(ctx, 30*time.Second); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Sleep = %v, want context.DeadlineExceeded", err)
+		}
+		if elapsed := time.Since(start); elapsed != time.Second {
+			t.Errorf("Sleep paused for %v, want the context's second", elapsed)
+		}
 	})
 }

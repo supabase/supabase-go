@@ -96,39 +96,37 @@ func TestUpdateUserRequestShape(t *testing.T) {
 	}
 }
 
-func TestClientUpdateUser(t *testing.T) {
-	t.Run("answers the profile as the server now holds it", func(t *testing.T) {
-		server := newSessionServer(t)
-		server.script(userPath, answer{status: http.StatusOK, body: updatedUserDocument(t)})
-		result, err := server.client(t).UpdateUser(t.Context(), "user-jwt", auth.UserUpdate{UserMetadata: map[string]any{"plan": "pro"}})
-		if err != nil {
-			t.Fatalf("UpdateUser: %v", err)
-		}
-		assertUpdatedUser(t, result.User())
-	})
+func TestClientUpdateUserAnswersTheProfileAsTheServerNowHoldsIt(t *testing.T) {
+	server := newSessionServer(t)
+	server.script(userPath, answer{status: http.StatusOK, body: updatedUserDocument(t)})
+	result, err := server.client(t).UpdateUser(t.Context(), "user-jwt", auth.UserUpdate{UserMetadata: map[string]any{"plan": "pro"}})
+	if err != nil {
+		t.Fatalf("UpdateUser: %v", err)
+	}
+	assertUpdatedUser(t, result.User())
+}
 
-	t.Run("requires a token before any request", func(t *testing.T) {
-		server := newSessionServer(t)
-		result, err := server.client(t).UpdateUser(t.Context(), "", auth.UserUpdate{})
-		if result != nil || !errors.Is(err, auth.ErrMissingJWT) {
-			t.Errorf("UpdateUser = (%v, %v), want ErrMissingJWT", result, err)
-		}
-		if hits := server.requestsTo(userPath); len(hits) != 0 {
-			t.Errorf("user requests = %d, want none", len(hits))
-		}
-	})
+func TestClientUpdateUserRequiresATokenBeforeAnyRequest(t *testing.T) {
+	server := newSessionServer(t)
+	result, err := server.client(t).UpdateUser(t.Context(), "", auth.UserUpdate{})
+	if result != nil || !errors.Is(err, auth.ErrMissingJWT) {
+		t.Errorf("UpdateUser = (%v, %v), want ErrMissingJWT", result, err)
+	}
+	if hits := server.requestsTo(userPath); len(hits) != 0 {
+		t.Errorf("user requests = %d, want none", len(hits))
+	}
+}
 
-	t.Run("a refused change is the server's error", func(t *testing.T) {
-		for _, refusal := range []scriptedError{reauthentication, samePassword} {
-			server := newSessionServer(t)
-			server.script(userPath, refusal.answer())
-			result, err := server.client(t).UpdateUser(t.Context(), "user-jwt", auth.UserUpdate{Password: "new"})
-			if result != nil {
-				t.Errorf("result = %+v, want nil beside an error", result)
-			}
-			assertServerError(t, err, refusal)
+func TestClientUpdateUserRefusedIsTheServersError(t *testing.T) {
+	for _, refusal := range []scriptedError{reauthentication, samePassword} {
+		server := newSessionServer(t)
+		server.script(userPath, refusal.answer())
+		result, err := server.client(t).UpdateUser(t.Context(), "user-jwt", auth.UserUpdate{Password: "new"})
+		if result != nil {
+			t.Errorf("result = %+v, want nil beside an error", result)
 		}
-	})
+		assertServerError(t, err, refusal)
+	}
 }
 
 func TestSessionUpdateUserReplacesTheUser(t *testing.T) {

@@ -18,8 +18,7 @@ const unregisteredPhone = "15555550100"
 
 // TestSignUpByEmail registers an address on the stack, which confirms email accounts at once, and
 // proves the answer: the user as stored, with the metadata the sign-up stated, and a session whose
-// access token verifies as that user. The account then signs in by password, and the server's
-// rulings on the same address again and on a short password surface as *auth.Error.
+// access token verifies as that user. The account then signs in by password.
 func TestSignUpByEmail(t *testing.T) {
 	client := newAuthClient(t)
 	email := testkit.UniqueEmail(t)
@@ -72,16 +71,25 @@ func TestSignUpByEmail(t *testing.T) {
 	if id := signedIn.Session().User().ID(); id != user.ID() {
 		t.Errorf("the password sign-in's user = %q, want the new account %q", id, user.ID())
 	}
+}
 
-	t.Run("an address with an account is user_already_exists", func(t *testing.T) {
-		again, err := client.SignUpByEmail(t.Context(), email, testkit.Password)
-		assertServerError(t, again, err, http.StatusUnprocessableEntity, "user_already_exists")
-	})
+// TestSignUpByEmailOfAnAddressWithAnAccountIsUserAlreadyExists proves the server's ruling on a
+// second registration of an address surfaces as *auth.Error.
+func TestSignUpByEmailOfAnAddressWithAnAccountIsUserAlreadyExists(t *testing.T) {
+	projectURL, apiKey := testkit.Credentials(t)
+	client := newAuthClient(t)
+	user := testkit.SignUpUser(t, projectURL, apiKey)
 
-	t.Run("a password below the minimum length is weak_password", func(t *testing.T) {
-		short, err := client.SignUpByEmail(t.Context(), testkit.UniqueEmail(t), "short")
-		assertServerError(t, short, err, http.StatusUnprocessableEntity, "weak_password")
-	})
+	again, err := client.SignUpByEmail(t.Context(), user.Email, testkit.Password)
+	assertServerError(t, again, err, http.StatusUnprocessableEntity, "user_already_exists")
+}
+
+// TestSignUpByEmailWithAPasswordBelowTheMinimumLengthIsWeakPassword proves the server's ruling on a
+// short password surfaces as *auth.Error.
+func TestSignUpByEmailWithAPasswordBelowTheMinimumLengthIsWeakPassword(t *testing.T) {
+	client := newAuthClient(t)
+	short, err := client.SignUpByEmail(t.Context(), testkit.UniqueEmail(t), "short")
+	assertServerError(t, short, err, http.StatusUnprocessableEntity, "weak_password")
 }
 
 // TestSignUpByPhone proves a registration by phone reaches the server's phone route, which the
@@ -99,11 +107,9 @@ func TestSignUpByPhone(t *testing.T) {
 }
 
 // TestSignInWithOTPByEmail sends a code to a fresh address, which creates its account, and proves
-// the server's rulings around it. A second send within the minimum interval between sends to one
-// address, a second on the stack, is over_email_send_rate_limit. Without user creation, an address
-// with no account is otp_disabled while an address with one is sent its code.
+// that a second send within the minimum interval between sends to one address, a second on the
+// stack, is over_email_send_rate_limit.
 func TestSignInWithOTPByEmail(t *testing.T) {
-	projectURL, apiKey := testkit.Credentials(t)
 	client := newAuthClient(t)
 	email := testkit.UniqueEmail(t)
 
@@ -113,19 +119,27 @@ func TestSignInWithOTPByEmail(t *testing.T) {
 	}
 	again, err := client.SignInWithOTPByEmail(t.Context(), email)
 	assertServerError(t, again, err, http.StatusTooManyRequests, "over_email_send_rate_limit")
+}
 
-	t.Run("without user creation an address with no account is otp_disabled", func(t *testing.T) {
-		refused, err := client.SignInWithOTPByEmail(t.Context(), testkit.UniqueEmail(t), otp.WithoutUserCreation())
-		assertServerError(t, refused, err, http.StatusUnprocessableEntity, "otp_disabled")
-	})
+// TestSignInWithOTPByEmailWithoutUserCreationIsOTPDisabledForAnAddressWithNoAccount proves a send
+// without user creation to an address with no account is otp_disabled.
+func TestSignInWithOTPByEmailWithoutUserCreationIsOTPDisabledForAnAddressWithNoAccount(t *testing.T) {
+	client := newAuthClient(t)
+	refused, err := client.SignInWithOTPByEmail(t.Context(), testkit.UniqueEmail(t), otp.WithoutUserCreation())
+	assertServerError(t, refused, err, http.StatusUnprocessableEntity, "otp_disabled")
+}
 
-	t.Run("without user creation an address with an account is sent its code", func(t *testing.T) {
-		user := testkit.SignUpUser(t, projectURL, apiKey)
-		sent, err := client.SignInWithOTPByEmail(t.Context(), user.Email, otp.WithoutUserCreation())
-		if err != nil || sent == nil {
-			t.Errorf("SignInWithOTPByEmail = (%v, %v), want the empty result", sent, err)
-		}
-	})
+// TestSignInWithOTPByEmailWithoutUserCreationSendsToAnAddressWithAnAccount proves a send without
+// user creation to an address with an account is sent its code.
+func TestSignInWithOTPByEmailWithoutUserCreationSendsToAnAddressWithAnAccount(t *testing.T) {
+	projectURL, apiKey := testkit.Credentials(t)
+	client := newAuthClient(t)
+	user := testkit.SignUpUser(t, projectURL, apiKey)
+
+	sent, err := client.SignInWithOTPByEmail(t.Context(), user.Email, otp.WithoutUserCreation())
+	if err != nil || sent == nil {
+		t.Errorf("SignInWithOTPByEmail = (%v, %v), want the empty result", sent, err)
+	}
 }
 
 // TestSignInWithOTPByPhone proves a send to a phone reaches the server's phone route, which the

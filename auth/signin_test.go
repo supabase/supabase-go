@@ -86,57 +86,55 @@ func TestSignInWithPasswordParsesTheSession(t *testing.T) {
 	}
 }
 
-func TestSignInWithPasswordWeakPasswordAdvisory(t *testing.T) {
-	t.Run("a response without the advisory gives nil", func(t *testing.T) {
-		server := newSessionServer(t)
-		result, err := server.client(t).SignInWithPasswordByEmail(t.Context(), "ada@example.com", "pw")
-		if err != nil {
-			t.Fatalf("SignInWithPasswordByEmail: %v", err)
-		}
-		if result.WeakPassword() != nil {
-			t.Errorf("WeakPassword() = %+v, want nil", result.WeakPassword())
-		}
-		assertHoldsMinted(t, server, result.Session(), 0)
-	})
+func TestSignInWithPasswordWithoutTheAdvisoryHasANilWeakPassword(t *testing.T) {
+	server := newSessionServer(t)
+	result, err := server.client(t).SignInWithPasswordByEmail(t.Context(), "ada@example.com", "pw")
+	if err != nil {
+		t.Fatalf("SignInWithPasswordByEmail: %v", err)
+	}
+	if result.WeakPassword() != nil {
+		t.Errorf("WeakPassword() = %+v, want nil", result.WeakPassword())
+	}
+	assertHoldsMinted(t, server, result.Session(), 0)
+}
 
-	t.Run("a response carrying one surfaces it and keeps it out of the store", func(t *testing.T) {
-		server := newSessionServer(t)
-		var response map[string]any
-		if err := json.Unmarshal(server.mint(time.Hour), &response); err != nil {
-			t.Fatalf("decoding minted response: %v", err)
-		}
-		response["weak_password"] = map[string]any{"message": "Password should be at least 12 characters.", "reasons": []string{"length", "characters"}}
-		advised, err := json.Marshal(response)
-		if err != nil {
-			t.Fatalf("encoding advised response: %v", err)
-		}
-		server.script(tokenPath, answer{status: http.StatusOK, body: string(advised)})
+func TestSignInWithPasswordSurfacesTheWeakPasswordAdvisoryAndKeepsItOutOfTheStore(t *testing.T) {
+	server := newSessionServer(t)
+	var response map[string]any
+	if err := json.Unmarshal(server.mint(time.Hour), &response); err != nil {
+		t.Fatalf("decoding minted response: %v", err)
+	}
+	response["weak_password"] = map[string]any{"message": "Password should be at least 12 characters.", "reasons": []string{"length", "characters"}}
+	advised, err := json.Marshal(response)
+	if err != nil {
+		t.Fatalf("encoding advised response: %v", err)
+	}
+	server.script(tokenPath, answer{status: http.StatusOK, body: string(advised)})
 
-		result, err := server.client(t).SignInWithPasswordByEmail(t.Context(), "ada@example.com", "pw")
-		if err != nil {
-			t.Fatalf("SignInWithPasswordByEmail: %v", err)
-		}
-		weak := result.WeakPassword()
-		if weak == nil {
-			t.Fatal("WeakPassword() = nil, want the advisory")
-		}
-		if weak.Message() != "Password should be at least 12 characters." {
-			t.Errorf("Message() = %q, want the server's message", weak.Message())
-		}
-		if reasons := weak.Reasons(); !reflect.DeepEqual(reasons, []string{"length", "characters"}) {
-			t.Errorf("Reasons() = %v, want [length characters]", reasons)
-		}
-		assertHoldsMinted(t, server, result.Session(), 0)
-		store := &recordingStore{}
-		if err := result.Session().Persist(t.Context(), store); err != nil {
-			t.Fatalf("Persist: %v", err)
-		}
-		var stored map[string]any
-		if err := json.Unmarshal(store.stored(), &stored); err != nil {
-			t.Fatalf("stored state is not JSON: %v", err)
-		}
-		if fields := slices.Sorted(maps.Keys(stored)); !slices.Equal(fields, []string{"access_token", "expires_at", "refresh_token", "user"}) {
-			t.Errorf("stored state carries %v, want the four session fields alone and no weak_password", fields)
-		}
-	})
+	result, err := server.client(t).SignInWithPasswordByEmail(t.Context(), "ada@example.com", "pw")
+	if err != nil {
+		t.Fatalf("SignInWithPasswordByEmail: %v", err)
+	}
+	weak := result.WeakPassword()
+	if weak == nil {
+		t.Fatal("WeakPassword() = nil, want the advisory")
+	}
+	if weak.Message() != "Password should be at least 12 characters." {
+		t.Errorf("Message() = %q, want the server's message", weak.Message())
+	}
+	if reasons := weak.Reasons(); !reflect.DeepEqual(reasons, []string{"length", "characters"}) {
+		t.Errorf("Reasons() = %v, want [length characters]", reasons)
+	}
+	assertHoldsMinted(t, server, result.Session(), 0)
+	store := &recordingStore{}
+	if err := result.Session().Persist(t.Context(), store); err != nil {
+		t.Fatalf("Persist: %v", err)
+	}
+	var stored map[string]any
+	if err := json.Unmarshal(store.stored(), &stored); err != nil {
+		t.Fatalf("stored state is not JSON: %v", err)
+	}
+	if fields := slices.Sorted(maps.Keys(stored)); !slices.Equal(fields, []string{"access_token", "expires_at", "refresh_token", "user"}) {
+		t.Errorf("stored state carries %v, want the four session fields alone and no weak_password", fields)
+	}
 }

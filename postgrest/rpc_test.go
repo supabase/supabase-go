@@ -13,54 +13,53 @@ import (
 
 // cSpell:ignore ilike imatch phfts plfts wfts
 
-// TestRPCRowsSendsPost pins the rows-shape wire form from both execution sides: through Execute a
-// POST to rpc/<function> carries the arguments as one JSON object under the JSON media type with no
-// Prefer header, and through Collect the same call additionally carries the execution-injected
-// return=representation.
-func TestRPCRowsSendsPost(t *testing.T) {
-	t.Run("through Execute carries no Prefer", func(t *testing.T) {
-		server, record := captureServer(t, http.StatusOK, "")
+// TestRPCRowsThroughExecuteSendsPostWithNoPrefer pins the rows-shape wire form through Execute, a
+// POST to rpc/<function> carrying the arguments as one JSON object under the JSON media type with
+// no Prefer header.
+func TestRPCRowsThroughExecuteSendsPostWithNoPrefer(t *testing.T) {
+	server, record := captureServer(t, http.StatusOK, "")
 
-		_, err := postgrest.Execute(
-			t.Context(),
-			newTestClient(t, server),
-			postgrest.RPC[map[string]any]("add_them").Arguments(map[string]any{"a": 1, "b": 2}).Rows(),
-		)
-		if err != nil {
-			t.Fatalf("Execute: %v", err)
-		}
-		if got, want := record.request.Method, http.MethodPost; got != want {
-			t.Errorf("method = %q, want %q", got, want)
-		}
-		if got, want := record.request.URL.Path, "/rest/v1/rpc/add_them"; got != want {
-			t.Errorf("path = %q, want %q", got, want)
-		}
-		if got, want := string(record.body), `{"a":1,"b":2}`; got != want {
-			t.Errorf("body = %s, want %s", got, want)
-		}
-		if got, want := record.request.Header.Get("Content-Type"), "application/json"; got != want {
-			t.Errorf("Content-Type = %q, want %q", got, want)
-		}
-		if got := record.request.Header.Values("Prefer"); len(got) != 0 {
-			t.Errorf("Prefer = %q, want none on an Execute", got)
-		}
-	})
+	_, err := postgrest.Execute(
+		t.Context(),
+		newTestClient(t, server),
+		postgrest.RPC[map[string]any]("add_them").Arguments(map[string]any{"a": 1, "b": 2}).Rows(),
+	)
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if got, want := record.request.Method, http.MethodPost; got != want {
+		t.Errorf("method = %q, want %q", got, want)
+	}
+	if got, want := record.request.URL.Path, "/rest/v1/rpc/add_them"; got != want {
+		t.Errorf("path = %q, want %q", got, want)
+	}
+	if got, want := string(record.body), `{"a":1,"b":2}`; got != want {
+		t.Errorf("body = %s, want %s", got, want)
+	}
+	if got, want := record.request.Header.Get("Content-Type"), "application/json"; got != want {
+		t.Errorf("Content-Type = %q, want %q", got, want)
+	}
+	if got := record.request.Header.Values("Prefer"); len(got) != 0 {
+		t.Errorf("Prefer = %q, want none on an Execute", got)
+	}
+}
 
-	t.Run("through Collect carries return=representation", func(t *testing.T) {
-		server, record := captureServer(t, http.StatusOK, "[]")
+// TestRPCRowsThroughCollectCarriesReturnRepresentation pins that the same rows-shape call through
+// Collect additionally carries the execution-injected return=representation.
+func TestRPCRowsThroughCollectCarriesReturnRepresentation(t *testing.T) {
+	server, record := captureServer(t, http.StatusOK, "[]")
 
-		_, _, err := postgrest.Collect(
-			t.Context(),
-			newTestClient(t, server),
-			postgrest.RPC[map[string]any]("add_them").Arguments(map[string]any{"a": 1, "b": 2}).Rows(),
-		)
-		if err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if prefer := record.request.Header.Values("Prefer"); !slices.Contains(prefer, "return=representation") {
-			t.Errorf("Prefer = %q, want it to carry return=representation", prefer)
-		}
-	})
+	_, _, err := postgrest.Collect(
+		t.Context(),
+		newTestClient(t, server),
+		postgrest.RPC[map[string]any]("add_them").Arguments(map[string]any{"a": 1, "b": 2}).Rows(),
+	)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if prefer := record.request.Header.Values("Prefer"); !slices.Contains(prefer, "return=representation") {
+		t.Errorf("Prefer = %q, want it to carry return=representation", prefer)
+	}
 }
 
 // TestRPCRowsReadOnlySendsGet pins the read-only rows form: ReadOnly turns the call into a GET
@@ -289,87 +288,87 @@ func TestRPCVoidExecutes(t *testing.T) {
 	}
 }
 
-// TestRPCNoArguments pins the never-filler contract: omitting Arguments sends the empty object
-// under the POST forms and a bare query under ReadOnly, so the function runs on its parameter
-// defaults either way.
-func TestRPCNoArguments(t *testing.T) {
-	t.Run("POST form sends an empty object", func(t *testing.T) {
-		server, record := captureServer(t, http.StatusOK, "[]")
+// TestRPCWithoutArgumentsSendsAnEmptyObject pins the never-filler contract under the POST forms,
+// where omitting Arguments sends the empty object, so the function runs on its parameter defaults.
+func TestRPCWithoutArgumentsSendsAnEmptyObject(t *testing.T) {
+	server, record := captureServer(t, http.StatusOK, "[]")
 
-		_, _, err := postgrest.Collect(
-			t.Context(),
-			newTestClient(t, server),
-			postgrest.RPC[map[string]any]("current_repertoire").Rows(),
-		)
-		if err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if got, want := string(record.body), "{}"; got != want {
-			t.Errorf("body = %q, want %q", got, want)
-		}
-	})
-
-	t.Run("ReadOnly form sends a bare query", func(t *testing.T) {
-		server, record := captureServer(t, http.StatusOK, "[]")
-
-		_, _, err := postgrest.Collect(
-			t.Context(),
-			newTestClient(t, server),
-			postgrest.RPC[map[string]any]("current_repertoire").Rows().ReadOnly(),
-		)
-		if err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if got := record.request.URL.RawQuery; got != "" {
-			t.Errorf("query = %q, want empty (no arguments sends a bare query)", got)
-		}
-		if len(record.body) != 0 {
-			t.Errorf("body = %q, want empty", record.body)
-		}
-	})
+	_, _, err := postgrest.Collect(
+		t.Context(),
+		newTestClient(t, server),
+		postgrest.RPC[map[string]any]("current_repertoire").Rows(),
+	)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if got, want := string(record.body), "{}"; got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
 }
 
-// TestRPCArgumentsReplace pins replace-on-write on both entries: a later Arguments supersedes an
-// earlier one, so only the final object travels.
-func TestRPCArgumentsReplace(t *testing.T) {
-	t.Run("on the generic entry", func(t *testing.T) {
-		server, record := captureServer(t, http.StatusOK, "[]")
+// TestRPCReadOnlyWithoutArgumentsSendsABareQuery pins the never-filler contract under ReadOnly,
+// where omitting Arguments sends a bare query and no body, so the function runs on its parameter
+// defaults.
+func TestRPCReadOnlyWithoutArgumentsSendsABareQuery(t *testing.T) {
+	server, record := captureServer(t, http.StatusOK, "[]")
 
-		_, _, err := postgrest.Collect(
-			t.Context(),
-			newTestClient(t, server),
-			postgrest.
-				RPC[map[string]any]("f").
-				Arguments(map[string]any{"a": 1}).
-				Arguments(map[string]any{"b": 2}).
-				Rows(),
-		)
-		if err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if got, want := string(record.body), `{"b":2}`; got != want {
-			t.Errorf("body = %s, want %s (a later Arguments replaces an earlier one)", got, want)
-		}
-	})
+	_, _, err := postgrest.Collect(
+		t.Context(),
+		newTestClient(t, server),
+		postgrest.RPC[map[string]any]("current_repertoire").Rows().ReadOnly(),
+	)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if got := record.request.URL.RawQuery; got != "" {
+		t.Errorf("query = %q, want empty (no arguments sends a bare query)", got)
+	}
+	if len(record.body) != 0 {
+		t.Errorf("body = %q, want empty", record.body)
+	}
+}
 
-	t.Run("on the void entry", func(t *testing.T) {
-		server, record := captureServer(t, http.StatusNoContent, "")
+// TestRPCLaterArgumentsReplaceTheEarlier pins replace-on-write on the generic entry, where a later
+// Arguments supersedes an earlier one, so only the final object travels.
+func TestRPCLaterArgumentsReplaceTheEarlier(t *testing.T) {
+	server, record := captureServer(t, http.StatusOK, "[]")
 
-		_, err := postgrest.Execute(
-			t.Context(),
-			newTestClient(t, server),
-			postgrest.
-				RPCVoid("f").
-				Arguments(map[string]any{"a": 1}).
-				Arguments(map[string]any{"b": 2}),
-		)
-		if err != nil {
-			t.Fatalf("Execute: %v", err)
-		}
-		if got, want := string(record.body), `{"b":2}`; got != want {
-			t.Errorf("body = %s, want %s (a later Arguments replaces an earlier one)", got, want)
-		}
-	})
+	_, _, err := postgrest.Collect(
+		t.Context(),
+		newTestClient(t, server),
+		postgrest.
+			RPC[map[string]any]("f").
+			Arguments(map[string]any{"a": 1}).
+			Arguments(map[string]any{"b": 2}).
+			Rows(),
+	)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if got, want := string(record.body), `{"b":2}`; got != want {
+		t.Errorf("body = %s, want %s (a later Arguments replaces an earlier one)", got, want)
+	}
+}
+
+// TestRPCVoidLaterArgumentsReplaceTheEarlier pins replace-on-write on the void entry, where a later
+// Arguments supersedes an earlier one, so only the final object travels.
+func TestRPCVoidLaterArgumentsReplaceTheEarlier(t *testing.T) {
+	server, record := captureServer(t, http.StatusNoContent, "")
+
+	_, err := postgrest.Execute(
+		t.Context(),
+		newTestClient(t, server),
+		postgrest.
+			RPCVoid("f").
+			Arguments(map[string]any{"a": 1}).
+			Arguments(map[string]any{"b": 2}),
+	)
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if got, want := string(record.body), `{"b":2}`; got != want {
+		t.Errorf("body = %s, want %s (a later Arguments replaces an earlier one)", got, want)
+	}
 }
 
 // TestRPCReadOnlyArgumentsMustBeObject pins the read-only argument contract: an array (or any
@@ -421,24 +420,37 @@ func TestRPCEmptyFunctionName(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Run("void call through Execute", func(t *testing.T) {
-		_, err := postgrest.Execute(t.Context(), newTestClient(t, server), postgrest.RPCVoid(""))
-		if !errors.Is(err, postgrest.ErrMissingFunction) {
-			t.Errorf("want ErrMissingFunction, got %v", err)
-		}
-	})
-
-	t.Run("rows call through Collect", func(t *testing.T) {
-		_, _, err := postgrest.Collect(t.Context(), newTestClient(t, server), postgrest.RPC[map[string]any]("").Rows())
-		if !errors.Is(err, postgrest.ErrMissingFunction) {
-			t.Errorf("want ErrMissingFunction, got %v", err)
-		}
-	})
-
-	t.Run("value call through CollectRaw", func(t *testing.T) {
-		_, _, err := postgrest.CollectRaw(t.Context(), newTestClient(t, server), postgrest.RPC[int]("").Value())
-		if !errors.Is(err, postgrest.ErrMissingFunction) {
-			t.Errorf("want ErrMissingFunction, got %v", err)
-		}
-	})
+	testCases := []struct {
+		name   string
+		invoke func(t *testing.T, client *postgrest.Client) error
+	}{
+		{
+			name: "void call through Execute",
+			invoke: func(t *testing.T, client *postgrest.Client) error {
+				_, err := postgrest.Execute(t.Context(), client, postgrest.RPCVoid(""))
+				return err
+			},
+		},
+		{
+			name: "rows call through Collect",
+			invoke: func(t *testing.T, client *postgrest.Client) error {
+				_, _, err := postgrest.Collect(t.Context(), client, postgrest.RPC[map[string]any]("").Rows())
+				return err
+			},
+		},
+		{
+			name: "value call through CollectRaw",
+			invoke: func(t *testing.T, client *postgrest.Client) error {
+				_, _, err := postgrest.CollectRaw(t.Context(), client, postgrest.RPC[int]("").Value())
+				return err
+			},
+		},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if err := testCase.invoke(t, newTestClient(t, server)); !errors.Is(err, postgrest.ErrMissingFunction) {
+				t.Errorf("want ErrMissingFunction, got %v", err)
+			}
+		})
+	}
 }

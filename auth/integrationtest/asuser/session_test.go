@@ -67,50 +67,52 @@ func assertRevoked(t *testing.T, client *auth.Client, accessToken string) {
 }
 
 // TestSignInWithPasswordByEmail signs a real user in and proves the session carries the served
-// profile and a new session's tokens, the access token verifying locally. A wrong password is
-// answered with invalid_credentials.
+// profile and a new session's tokens, the access token verifying locally.
 func TestSignInWithPasswordByEmail(t *testing.T) {
 	projectURL, apiKey := testkit.Credentials(t)
 	client := newAuthClient(t)
 
-	t.Run("the session carries the user and a token that verifies", func(t *testing.T) {
-		user := testkit.SignUpUser(t, projectURL, apiKey)
-		result, err := client.SignInWithPasswordByEmail(t.Context(), user.Email, testkit.Password)
-		if err != nil {
-			t.Fatalf("SignInWithPasswordByEmail: %v", err)
-		}
-		if result.WeakPassword() != nil {
-			t.Errorf("WeakPassword() = %+v, want nil for a password the project accepts", result.WeakPassword())
-		}
-		session := result.Session()
-		if profile := session.User(); profile.ID() != user.ID || profile.Email() != user.Email {
-			t.Errorf("User() = (%q, %q), want (%q, %q)", profile.ID(), profile.Email(), user.ID, user.Email)
-		}
-		refreshToken := session.RefreshToken()
-		if refreshToken == "" || refreshToken == user.RefreshToken {
-			t.Errorf("RefreshToken() = %q, want the new session's own", refreshToken)
-		}
-		accessToken, err := session.AccessToken(t.Context())
-		if err != nil {
-			t.Fatalf("AccessToken: %v", err)
-		}
-		if session.RefreshToken() != refreshToken {
-			t.Error("AccessToken refreshed a token the sign-in had just issued")
-		}
-		verified, err := client.GetClaims(t.Context(), accessToken)
-		if err != nil {
-			t.Fatalf("GetClaims: %v", err)
-		}
-		if claims := verified.Claims(); claims.Subject() != user.ID || claims.Email() != user.Email || claims.Role() != "authenticated" {
-			t.Errorf("claims = (sub %q, email %q, role %q), want (%q, %q, authenticated)", claims.Subject(), claims.Email(), claims.Role(), user.ID, user.Email)
-		}
-	})
+	user := testkit.SignUpUser(t, projectURL, apiKey)
+	result, err := client.SignInWithPasswordByEmail(t.Context(), user.Email, testkit.Password)
+	if err != nil {
+		t.Fatalf("SignInWithPasswordByEmail: %v", err)
+	}
+	if result.WeakPassword() != nil {
+		t.Errorf("WeakPassword() = %+v, want nil for a password the project accepts", result.WeakPassword())
+	}
+	session := result.Session()
+	if profile := session.User(); profile.ID() != user.ID || profile.Email() != user.Email {
+		t.Errorf("User() = (%q, %q), want (%q, %q)", profile.ID(), profile.Email(), user.ID, user.Email)
+	}
+	refreshToken := session.RefreshToken()
+	if refreshToken == "" || refreshToken == user.RefreshToken {
+		t.Errorf("RefreshToken() = %q, want the new session's own", refreshToken)
+	}
+	accessToken, err := session.AccessToken(t.Context())
+	if err != nil {
+		t.Fatalf("AccessToken: %v", err)
+	}
+	if session.RefreshToken() != refreshToken {
+		t.Error("AccessToken refreshed a token the sign-in had just issued")
+	}
+	verified, err := client.GetClaims(t.Context(), accessToken)
+	if err != nil {
+		t.Fatalf("GetClaims: %v", err)
+	}
+	if claims := verified.Claims(); claims.Subject() != user.ID || claims.Email() != user.Email || claims.Role() != "authenticated" {
+		t.Errorf("claims = (sub %q, email %q, role %q), want (%q, %q, authenticated)", claims.Subject(), claims.Email(), claims.Role(), user.ID, user.Email)
+	}
+}
 
-	t.Run("a wrong password is answered with invalid_credentials", func(t *testing.T) {
-		user := testkit.SignUpUser(t, projectURL, apiKey)
-		result, err := client.SignInWithPasswordByEmail(t.Context(), user.Email, "not-the-password")
-		assertServerError(t, result, err, http.StatusBadRequest, "invalid_credentials")
-	})
+// TestSignInWithPasswordByEmailWithAWrongPasswordIsInvalidCredentials proves a wrong password is
+// answered with invalid_credentials.
+func TestSignInWithPasswordByEmailWithAWrongPasswordIsInvalidCredentials(t *testing.T) {
+	projectURL, apiKey := testkit.Credentials(t)
+	client := newAuthClient(t)
+
+	user := testkit.SignUpUser(t, projectURL, apiKey)
+	result, err := client.SignInWithPasswordByEmail(t.Context(), user.Email, "not-the-password")
+	assertServerError(t, result, err, http.StatusBadRequest, "invalid_credentials")
 }
 
 // TestSessionFromTokens adopts a signed-up user's tokens, refreshes them within the same server
@@ -175,75 +177,78 @@ func TestSessionFromTokens(t *testing.T) {
 	}
 }
 
-// TestSignOutRevokes proves a bare SignOut revokes on the server and ends the session, and that
-// WithOthersScope from a second session revokes the first while leaving its own tokens working.
-func TestSignOutRevokes(t *testing.T) {
+// TestSignOutRevokesOnTheServerAndEndsTheSession proves a bare SignOut revokes on the server and
+// ends the session.
+func TestSignOutRevokesOnTheServerAndEndsTheSession(t *testing.T) {
 	projectURL, apiKey := testkit.Credentials(t)
 	client := newAuthClient(t)
 
-	t.Run("a bare SignOut revokes on the server and ends the session", func(t *testing.T) {
-		user := testkit.SignUpUser(t, projectURL, apiKey)
-		session := signIn(t, client, user)
-		accessToken, err := session.AccessToken(t.Context())
-		if err != nil {
-			t.Fatalf("AccessToken: %v", err)
-		}
-		assertHonored(t, client, accessToken, user.ID)
+	user := testkit.SignUpUser(t, projectURL, apiKey)
+	session := signIn(t, client, user)
+	accessToken, err := session.AccessToken(t.Context())
+	if err != nil {
+		t.Fatalf("AccessToken: %v", err)
+	}
+	assertHonored(t, client, accessToken, user.ID)
 
-		if result, err := session.SignOut(t.Context()); err != nil || result == nil {
-			t.Fatalf("SignOut = (%v, %v), want the empty result", result, err)
-		}
-		assertRevoked(t, client, accessToken)
-		if accessToken, err := session.AccessToken(t.Context()); accessToken != "" || !errors.Is(err, auth.ErrSignedOut) {
-			t.Errorf("AccessToken() after SignOut = (%q, %v), want ErrSignedOut", accessToken, err)
-		}
-		if session.RefreshToken() != "" || session.User() != nil {
-			t.Error("the ended session still holds credentials")
-		}
-	})
+	if result, err := session.SignOut(t.Context()); err != nil || result == nil {
+		t.Fatalf("SignOut = (%v, %v), want the empty result", result, err)
+	}
+	assertRevoked(t, client, accessToken)
+	if accessToken, err := session.AccessToken(t.Context()); accessToken != "" || !errors.Is(err, auth.ErrSignedOut) {
+		t.Errorf("AccessToken() after SignOut = (%q, %v), want ErrSignedOut", accessToken, err)
+	}
+	if session.RefreshToken() != "" || session.User() != nil {
+		t.Error("the ended session still holds credentials")
+	}
+}
 
-	t.Run("WithOthersScope revokes the first session and spares its own", func(t *testing.T) {
-		user := testkit.SignUpUser(t, projectURL, apiKey)
-		first, second := signIn(t, client, user), signIn(t, client, user)
-		firstAccessToken, err := first.AccessToken(t.Context())
-		if err != nil {
-			t.Fatalf("AccessToken of the first session: %v", err)
-		}
-		secondAccessToken, err := second.AccessToken(t.Context())
-		if err != nil {
-			t.Fatalf("AccessToken of the second session: %v", err)
-		}
-		firstRefreshToken, secondRefreshToken := first.RefreshToken(), second.RefreshToken()
+// TestSignOutWithOthersScopeRevokesTheFirstSessionAndSparesItsOwn proves WithOthersScope from a
+// second session revokes the first while leaving its own tokens working.
+func TestSignOutWithOthersScopeRevokesTheFirstSessionAndSparesItsOwn(t *testing.T) {
+	projectURL, apiKey := testkit.Credentials(t)
+	client := newAuthClient(t)
 
-		othersSignOut, err := second.SignOut(t.Context(), signout.WithOthersScope())
-		if err != nil || othersSignOut == nil {
-			t.Fatalf("SignOut with WithOthersScope = (%v, %v), want the empty result", othersSignOut, err)
-		}
-		assertRevoked(t, client, firstAccessToken)
-		assertHonored(t, client, secondAccessToken, user.ID)
-		keptAccessToken, err := second.AccessToken(t.Context())
-		if err != nil || keptAccessToken != secondAccessToken {
-			t.Errorf("the second session's AccessToken() = (%q, %v), want its own token unchanged", keptAccessToken, err)
-		}
+	user := testkit.SignUpUser(t, projectURL, apiKey)
+	first, second := signIn(t, client, user), signIn(t, client, user)
+	firstAccessToken, err := first.AccessToken(t.Context())
+	if err != nil {
+		t.Fatalf("AccessToken of the first session: %v", err)
+	}
+	secondAccessToken, err := second.AccessToken(t.Context())
+	if err != nil {
+		t.Fatalf("AccessToken of the second session: %v", err)
+	}
+	firstRefreshToken, secondRefreshToken := first.RefreshToken(), second.RefreshToken()
 
-		// The first Session learns of the revocation from its next refresh, rejected for good,
-		// while its unexpired tokens stay in place.
-		refreshed, err := first.Refresh(t.Context())
-		var serverError *auth.Error
-		if refreshed != nil || !errors.As(err, &serverError) || serverError.HTTPStatus != http.StatusBadRequest || errors.Is(err, auth.ErrSessionExpired) {
-			t.Errorf("Refresh of the first session = (%v, %v), want *auth.Error with HTTP 400 and the session kept", refreshed, err)
-		}
-		if accessToken, err := first.AccessToken(t.Context()); err != nil || accessToken != firstAccessToken || first.RefreshToken() != firstRefreshToken {
-			t.Errorf("the first session after the rejection reads (%q, %v) with refresh token %q, want its unexpired tokens kept", accessToken, err, first.RefreshToken())
-		}
+	othersSignOut, err := second.SignOut(t.Context(), signout.WithOthersScope())
+	if err != nil || othersSignOut == nil {
+		t.Fatalf("SignOut with WithOthersScope = (%v, %v), want the empty result", othersSignOut, err)
+	}
+	assertRevoked(t, client, firstAccessToken)
+	assertHonored(t, client, secondAccessToken, user.ID)
+	keptAccessToken, err := second.AccessToken(t.Context())
+	if err != nil || keptAccessToken != secondAccessToken {
+		t.Errorf("the second session's AccessToken() = (%q, %v), want its own token unchanged", keptAccessToken, err)
+	}
 
-		if refreshed, err := second.Refresh(t.Context()); err != nil || refreshed == nil {
-			t.Errorf("Refresh of the second session = (%v, %v), want its own session spared", refreshed, err)
-		}
-		if second.RefreshToken() == secondRefreshToken {
-			t.Error("the second session's Refresh rotated nothing")
-		}
-	})
+	// The first Session learns of the revocation from its next refresh, rejected for good, while
+	// its unexpired tokens stay in place.
+	refreshed, err := first.Refresh(t.Context())
+	var serverError *auth.Error
+	if refreshed != nil || !errors.As(err, &serverError) || serverError.HTTPStatus != http.StatusBadRequest || errors.Is(err, auth.ErrSessionExpired) {
+		t.Errorf("Refresh of the first session = (%v, %v), want *auth.Error with HTTP 400 and the session kept", refreshed, err)
+	}
+	if accessToken, err := first.AccessToken(t.Context()); err != nil || accessToken != firstAccessToken || first.RefreshToken() != firstRefreshToken {
+		t.Errorf("the first session after the rejection reads (%q, %v) with refresh token %q, want its unexpired tokens kept", accessToken, err, first.RefreshToken())
+	}
+
+	if refreshed, err := second.Refresh(t.Context()); err != nil || refreshed == nil {
+		t.Errorf("Refresh of the second session = (%v, %v), want its own session spared", refreshed, err)
+	}
+	if second.RefreshToken() == secondRefreshToken {
+		t.Error("the second session's Refresh rotated nothing")
+	}
 }
 
 // TestSessionFromStoreRoundTrip persists a session, restores it in a fresh client, finds the

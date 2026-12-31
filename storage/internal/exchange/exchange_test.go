@@ -180,39 +180,40 @@ func TestDoPropagatesResolverErrorsVerbatim(t *testing.T) {
 	}
 }
 
-// TestDoReturnsAnyAnswer pins the error boundary. An answer of any status returns as a response
-// with its body open, and a request that gets no answer returns as a wrapped error.
-func TestDoReturnsAnyAnswer(t *testing.T) {
-	t.Run("an answer of HTTP 400", func(t *testing.T) {
-		const body = `{"statusCode":"404","code":"NoSuchBucket"}`
-		server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-			writer.WriteHeader(http.StatusBadRequest)
-			if _, err := io.WriteString(writer, body); err != nil {
-				t.Errorf("writing the response body: %v", err)
-			}
-		}))
-		t.Cleanup(server.Close)
+// TestDoReturnsAnAnswerOfAnyStatus pins one side of the error boundary. An answer of any status
+// returns as a response with its body open.
+func TestDoReturnsAnAnswerOfAnyStatus(t *testing.T) {
+	const body = `{"statusCode":"404","code":"NoSuchBucket"}`
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusBadRequest)
+		if _, err := io.WriteString(writer, body); err != nil {
+			t.Errorf("writing the response body: %v", err)
+		}
+	}))
+	t.Cleanup(server.Close)
 
-		response, err := newClient(t, server, "/storage/v1").Do(t.Context(),
-			exchange.Request{Method: http.MethodGet, EscapedRoute: "bucket/missing"})
-		if err != nil {
-			t.Fatalf("Do: %v", err)
-		}
-		defer closeBody(t, response)
-		read, err := io.ReadAll(response.Body)
-		if err != nil || response.StatusCode != http.StatusBadRequest || string(read) != body {
-			t.Errorf("response = (HTTP %d, %q, %v), want (HTTP 400, %q, nil)", response.StatusCode, read, err, body)
-		}
-	})
-	t.Run("no answer", func(t *testing.T) {
-		server := httptest.NewServer(http.NotFoundHandler())
-		client := newClient(t, server, "/storage/v1")
-		server.Close()
+	response, err := newClient(t, server, "/storage/v1").Do(t.Context(),
+		exchange.Request{Method: http.MethodGet, EscapedRoute: "bucket/missing"})
+	if err != nil {
+		t.Fatalf("Do: %v", err)
+	}
+	defer closeBody(t, response)
+	read, err := io.ReadAll(response.Body)
+	if err != nil || response.StatusCode != http.StatusBadRequest || string(read) != body {
+		t.Errorf("response = (HTTP %d, %q, %v), want (HTTP 400, %q, nil)", response.StatusCode, read, err, body)
+	}
+}
 
-		response, err := client.Do(t.Context(), exchange.Request{Method: http.MethodGet, EscapedRoute: "bucket"})
-		_, isURLError := errors.AsType[*url.Error](err)
-		if response != nil || !isURLError || !strings.HasPrefix(err.Error(), "storage: executing request: ") {
-			t.Errorf("Do = (%v, %v), want nil and a *url.Error wrapped as storage: executing request", response, err)
-		}
-	})
+// TestDoWrapsARequestThatGetsNoAnswer pins the other side of the error boundary. A request that
+// gets no answer returns as a wrapped error.
+func TestDoWrapsARequestThatGetsNoAnswer(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	client := newClient(t, server, "/storage/v1")
+	server.Close()
+
+	response, err := client.Do(t.Context(), exchange.Request{Method: http.MethodGet, EscapedRoute: "bucket"})
+	_, isURLError := errors.AsType[*url.Error](err)
+	if response != nil || !isURLError || !strings.HasPrefix(err.Error(), "storage: executing request: ") {
+		t.Errorf("Do = (%v, %v), want nil and a *url.Error wrapped as storage: executing request", response, err)
+	}
 }

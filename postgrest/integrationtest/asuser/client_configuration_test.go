@@ -121,40 +121,34 @@ func TestRetryDisabledReadSucceeds(t *testing.T) {
 // directions, composing with a full query chain.
 func TestPerReadRetryOverrideSucceeds(t *testing.T) {
 	client := newIntegrationClient(t)
-
-	t.Run("opt in", func(t *testing.T) {
-		rows, response, err := postgrest.Collect(
-			t.Context(),
-			client,
-			postgrest.From[seededInstrument]("instruments"),
-			postgrest.WithRetry(true),
-		)
-		if err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		testkit.AssertOKResponse(t, response)
-		if len(rows) != 3 {
-			t.Fatalf("row count = %d, want 3 (seed drifted?)", len(rows))
-		}
-	})
-
-	t.Run("opt out on a chained query", func(t *testing.T) {
-		rows, response, err := postgrest.Collect(
-			t.Context(),
-			client,
-			postgrest.
+	testCases := []struct {
+		name     string
+		query    postgrest.Query[seededInstrument]
+		retry    bool
+		wantRows int
+	}{
+		{name: "opt in", query: postgrest.From[seededInstrument]("instruments"), retry: true, wantRows: 3},
+		{
+			name: "opt out on a chained query",
+			query: postgrest.
 				From[seededInstrument]("instruments").
 				Select("id, name").
 				Order("name").
 				Limit(2),
-			postgrest.WithRetry(false),
-		)
-		if err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		testkit.AssertOKResponse(t, response)
-		if len(rows) != 2 {
-			t.Fatalf("row count = %d, want 2 (limited)", len(rows))
-		}
-	})
+			retry:    false,
+			wantRows: 2,
+		},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			rows, response, err := postgrest.Collect(t.Context(), client, testCase.query, postgrest.WithRetry(testCase.retry))
+			if err != nil {
+				t.Fatalf("Collect: %v", err)
+			}
+			testkit.AssertOKResponse(t, response)
+			if len(rows) != testCase.wantRows {
+				t.Fatalf("row count = %d, want %d", len(rows), testCase.wantRows)
+			}
+		})
+	}
 }

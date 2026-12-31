@@ -123,36 +123,36 @@ func TestClientWithAccessTokenProviderSendsBearer(t *testing.T) {
 	}
 }
 
-// TestClientWithAccessTokenProviderLeavesBaseUnchanged proves copy-on-derive: deriving never
-// touches the receiver, and chained derivation sends the latest token.
+// TestClientWithAccessTokenProviderLeavesBaseUnchanged proves copy-on-derive, since the base client
+// sends no Authorization after a derived client has been made from it and discarded.
 func TestClientWithAccessTokenProviderLeavesBaseUnchanged(t *testing.T) {
-	t.Run("base client carries no Authorization after deriving", func(t *testing.T) {
-		server, recorder := newRecordingServer(t)
-		base := newClient(t, server.URL)
+	server, recorder := newRecordingServer(t)
+	base := newClient(t, server.URL)
 
-		_ = base.WithAccessTokenProvider(configuration.NewAccessTokenProvider("token-a")) // derive and discard
+	_ = base.WithAccessTokenProvider(configuration.NewAccessTokenProvider("token-a")) // derive and discard
 
-		if _, _, err := postgrest.Collect(t.Context(), base, postgrest.From[map[string]any]("instruments")); err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if got := recorder.only(t).Get("Authorization"); got != "" {
-			t.Errorf("base client sent Authorization %q, want none", got)
-		}
-	})
+	if _, _, err := postgrest.Collect(t.Context(), base, postgrest.From[map[string]any]("instruments")); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if got := recorder.only(t).Get("Authorization"); got != "" {
+		t.Errorf("base client sent Authorization %q, want none", got)
+	}
+}
 
-	t.Run("chained derivation sends the latest token", func(t *testing.T) {
-		server, recorder := newRecordingServer(t)
-		client := newClient(t, server.URL).
-			WithAccessTokenProvider(configuration.NewAccessTokenProvider("token-a")).
-			WithAccessTokenProvider(configuration.NewAccessTokenProvider("token-b"))
+// TestChainedWithAccessTokenProviderSendsTheLatestToken proves a client derived twice sends the
+// token of the later derivation.
+func TestChainedWithAccessTokenProviderSendsTheLatestToken(t *testing.T) {
+	server, recorder := newRecordingServer(t)
+	client := newClient(t, server.URL).
+		WithAccessTokenProvider(configuration.NewAccessTokenProvider("token-a")).
+		WithAccessTokenProvider(configuration.NewAccessTokenProvider("token-b"))
 
-		if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if got := recorder.only(t).Get("Authorization"); got != "Bearer token-b" {
-			t.Errorf("Authorization = %q, want %q", got, "Bearer token-b")
-		}
-	})
+	if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if got := recorder.only(t).Get("Authorization"); got != "Bearer token-b" {
+		t.Errorf("Authorization = %q, want %q", got, "Bearer token-b")
+	}
 }
 
 // TestWithAccessTokenProviderOptionScopesOneCall proves the per-read option sets the header for its
@@ -188,50 +188,49 @@ func TestWithAccessTokenProviderOptionScopesOneCall(t *testing.T) {
 }
 
 // TestWithAccessTokenProviderOptionReplacesClientProvider proves the option's provider replaces the
-// client's for that call - the client's is never invoked - and that a later option replaces an
-// earlier one.
+// client's for that call, the client's never being invoked.
 func TestWithAccessTokenProviderOptionReplacesClientProvider(t *testing.T) {
-	t.Run("option replaces the client provider without invoking it", func(t *testing.T) {
-		server, recorder := newRecordingServer(t)
+	server, recorder := newRecordingServer(t)
 
-		var clientProviderCalls atomic.Int64
-		clientProvider := func(context.Context) (string, error) {
-			clientProviderCalls.Add(1)
-			return "client-token", nil
-		}
-		client := newClient(t, server.URL).WithAccessTokenProvider(clientProvider)
+	var clientProviderCalls atomic.Int64
+	clientProvider := func(context.Context) (string, error) {
+		clientProviderCalls.Add(1)
+		return "client-token", nil
+	}
+	client := newClient(t, server.URL).WithAccessTokenProvider(clientProvider)
 
-		_, _, err := postgrest.Collect(
-			t.Context(), client, postgrest.From[map[string]any]("instruments"),
-			postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider("option-token")),
-		)
-		if err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if got := recorder.only(t).Get("Authorization"); got != "Bearer option-token" {
-			t.Errorf("Authorization = %q, want %q", got, "Bearer option-token")
-		}
-		if calls := clientProviderCalls.Load(); calls != 0 {
-			t.Errorf("client provider invoked %d times, want 0 (the option replaces it)", calls)
-		}
-	})
+	_, _, err := postgrest.Collect(
+		t.Context(), client, postgrest.From[map[string]any]("instruments"),
+		postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider("option-token")),
+	)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if got := recorder.only(t).Get("Authorization"); got != "Bearer option-token" {
+		t.Errorf("Authorization = %q, want %q", got, "Bearer option-token")
+	}
+	if calls := clientProviderCalls.Load(); calls != 0 {
+		t.Errorf("client provider invoked %d times, want 0 (the option replaces it)", calls)
+	}
+}
 
-	t.Run("later option replaces the earlier", func(t *testing.T) {
-		server, recorder := newRecordingServer(t)
-		client := newClient(t, server.URL)
+// TestALaterWithAccessTokenProviderOptionReplacesTheEarlier proves that of two per-read options the
+// later one's token is sent.
+func TestALaterWithAccessTokenProviderOptionReplacesTheEarlier(t *testing.T) {
+	server, recorder := newRecordingServer(t)
+	client := newClient(t, server.URL)
 
-		_, _, err := postgrest.Collect(
-			t.Context(), client, postgrest.From[map[string]any]("instruments"),
-			postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider("first")),
-			postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider("second")),
-		)
-		if err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if got := recorder.only(t).Get("Authorization"); got != "Bearer second" {
-			t.Errorf("Authorization = %q, want %q", got, "Bearer second")
-		}
-	})
+	_, _, err := postgrest.Collect(
+		t.Context(), client, postgrest.From[map[string]any]("instruments"),
+		postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider("first")),
+		postgrest.WithAccessTokenProvider(configuration.NewAccessTokenProvider("second")),
+	)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if got := recorder.only(t).Get("Authorization"); got != "Bearer second" {
+		t.Errorf("Authorization = %q, want %q", got, "Bearer second")
+	}
 }
 
 // TestWithAccessTokenProviderFailsClosed proves a per-read provider that fails ends the call with
@@ -357,33 +356,33 @@ func TestWithAccessTokenProviderAppliesToExecute(t *testing.T) {
 	}
 }
 
-// TestWithAccessTokenProviderGlobalHeaderPrecedence proves a resolved token wins over a
-// construction-time global Authorization default, while a base client still sends that default.
-func TestWithAccessTokenProviderGlobalHeaderPrecedence(t *testing.T) {
-	t.Run("base client sends the configured global default", func(t *testing.T) {
-		server, recorder := newRecordingServer(t)
-		client := newClient(t, server.URL, configuration.WithHeader("Authorization", "Bearer global-default"))
+// TestABaseClientSendsTheGlobalAuthorizationDefault proves a client with no provider sends the
+// construction-time global Authorization default.
+func TestABaseClientSendsTheGlobalAuthorizationDefault(t *testing.T) {
+	server, recorder := newRecordingServer(t)
+	client := newClient(t, server.URL, configuration.WithHeader("Authorization", "Bearer global-default"))
 
-		if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if got := recorder.only(t).Get("Authorization"); got != "Bearer global-default" {
-			t.Errorf("Authorization = %q, want the global default %q", got, "Bearer global-default")
-		}
-	})
+	if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if got := recorder.only(t).Get("Authorization"); got != "Bearer global-default" {
+		t.Errorf("Authorization = %q, want the global default %q", got, "Bearer global-default")
+	}
+}
 
-	t.Run("resolved token wins over the global default", func(t *testing.T) {
-		server, recorder := newRecordingServer(t)
-		client := newClient(t, server.URL, configuration.WithHeader("Authorization", "Bearer global-default")).
-			WithAccessTokenProvider(configuration.NewAccessTokenProvider("user-token"))
+// TestAResolvedTokenWinsOverTheGlobalAuthorizationDefault proves a resolved token replaces a
+// construction-time global Authorization default.
+func TestAResolvedTokenWinsOverTheGlobalAuthorizationDefault(t *testing.T) {
+	server, recorder := newRecordingServer(t)
+	client := newClient(t, server.URL, configuration.WithHeader("Authorization", "Bearer global-default")).
+		WithAccessTokenProvider(configuration.NewAccessTokenProvider("user-token"))
 
-		if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if got := recorder.only(t).Get("Authorization"); got != "Bearer user-token" {
-			t.Errorf("Authorization = %q, want the resolved token %q", got, "Bearer user-token")
-		}
-	})
+	if _, _, err := postgrest.Collect(t.Context(), client, postgrest.From[map[string]any]("instruments")); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if got := recorder.only(t).Get("Authorization"); got != "Bearer user-token" {
+		t.Errorf("Authorization = %q, want the resolved token %q", got, "Bearer user-token")
+	}
 }
 
 // TestWithAccessTokenProviderConcurrentDerivedClients is the race-aware immutability proof: from

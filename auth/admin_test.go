@@ -729,62 +729,65 @@ func TestAdminSignOutRequestShape(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("an empty token is rejected before the wire", func(t *testing.T) {
-		recorder := newAdminServer(t)
-		admin := recorder.admin(t)
-		if _, err := admin.SignOut(context.Background(), ""); !errors.Is(err, auth.ErrMissingJWT) {
-			t.Errorf("SignOut with an empty token = %v, want ErrMissingJWT", err)
-		}
-		if len(recorder.requests) != 0 {
-			t.Errorf("requests = %d, want 0", len(recorder.requests))
-		}
-	})
 }
 
-func TestAdminMFARequestShapes(t *testing.T) {
-	const userID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
-	const factorID = "f0e1d2c3-b4a5-4968-8f7e-6d5c4b3a2918"
-	const factorsPath = "/auth/v1/admin/users/" + userID + "/factors"
-	const factorPath = factorsPath + "/" + factorID
+func TestAdminSignOutRejectsAnEmptyTokenBeforeTheWire(t *testing.T) {
+	recorder := newAdminServer(t)
+	admin := recorder.admin(t)
+	if _, err := admin.SignOut(context.Background(), ""); !errors.Is(err, auth.ErrMissingJWT) {
+		t.Errorf("SignOut with an empty token = %v, want ErrMissingJWT", err)
+	}
+	if len(recorder.requests) != 0 {
+		t.Errorf("requests = %d, want 0", len(recorder.requests))
+	}
+}
 
-	t.Run("ListMFAFactors GETs the factors path with no body", func(t *testing.T) {
-		recorder := newAdminServer(t)
-		recorder.body = `[]`
-		admin := recorder.admin(t)
+// The user and factor the MFA request-shape tests address, and the paths the server mounts them on.
+const (
+	mfaUserID      = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+	mfaFactorID    = "f0e1d2c3-b4a5-4968-8f7e-6d5c4b3a2918"
+	mfaFactorsPath = "/auth/v1/admin/users/" + mfaUserID + "/factors"
+	mfaFactorPath  = mfaFactorsPath + "/" + mfaFactorID
+)
 
-		result, err := admin.ListMFAFactors(context.Background(), userID)
-		if err != nil {
-			t.Fatalf("ListMFAFactors: %v", err)
-		}
-		if factors := result.Factors(); len(factors) != 0 {
-			t.Errorf("factors = %d, want 0 from an empty array", len(factors))
-		}
-		request := recorder.requests[0]
-		if request.method != http.MethodGet || request.path != factorsPath {
-			t.Errorf("request = %s %s, want GET %s", request.method, request.path, factorsPath)
-		}
-		if request.contentType != "" || len(request.body) != 0 {
-			t.Errorf("request carries a body (%q, %q), want none", request.contentType, request.body)
-		}
-	})
+func TestAdminListMFAFactorsRequestShape(t *testing.T) {
+	recorder := newAdminServer(t)
+	recorder.body = `[]`
+	admin := recorder.admin(t)
 
-	t.Run("DeleteMFAFactor DELETEs the factor's path with no body", func(t *testing.T) {
-		recorder := newAdminServer(t)
-		admin := recorder.admin(t)
+	result, err := admin.ListMFAFactors(context.Background(), mfaUserID)
+	if err != nil {
+		t.Fatalf("ListMFAFactors: %v", err)
+	}
+	if factors := result.Factors(); len(factors) != 0 {
+		t.Errorf("factors = %d, want 0 from an empty array", len(factors))
+	}
+	request := recorder.requests[0]
+	if request.method != http.MethodGet || request.path != mfaFactorsPath {
+		t.Errorf("request = %s %s, want GET %s", request.method, request.path, mfaFactorsPath)
+	}
+	if request.contentType != "" || len(request.body) != 0 {
+		t.Errorf("request carries a body (%q, %q), want none", request.contentType, request.body)
+	}
+}
 
-		if _, err := admin.DeleteMFAFactor(context.Background(), userID, factorID); err != nil {
-			t.Fatalf("DeleteMFAFactor: %v", err)
-		}
-		request := recorder.requests[0]
-		if request.method != http.MethodDelete || request.path != factorPath {
-			t.Errorf("request = %s %s, want DELETE %s", request.method, request.path, factorPath)
-		}
-		if request.contentType != "" || len(request.body) != 0 {
-			t.Errorf("request carries a body (%q, %q), want none", request.contentType, request.body)
-		}
-	})
+func TestAdminDeleteMFAFactorRequestShape(t *testing.T) {
+	recorder := newAdminServer(t)
+	admin := recorder.admin(t)
 
+	if _, err := admin.DeleteMFAFactor(context.Background(), mfaUserID, mfaFactorID); err != nil {
+		t.Fatalf("DeleteMFAFactor: %v", err)
+	}
+	request := recorder.requests[0]
+	if request.method != http.MethodDelete || request.path != mfaFactorPath {
+		t.Errorf("request = %s %s, want DELETE %s", request.method, request.path, mfaFactorPath)
+	}
+	if request.contentType != "" || len(request.body) != 0 {
+		t.Errorf("request carries a body (%q, %q), want none", request.contentType, request.body)
+	}
+}
+
+func TestAdminUpdateMFAFactorRequestShape(t *testing.T) {
 	updates := []struct {
 		name    string
 		options []mfafactor.Option
@@ -802,19 +805,19 @@ func TestAdminMFARequestShapes(t *testing.T) {
 	for _, testCase := range updates {
 		t.Run(testCase.name, func(t *testing.T) {
 			recorder := newAdminServer(t)
-			recorder.body = `{"id":"` + factorID + `","factor_type":"totp","status":"verified"}`
+			recorder.body = `{"id":"` + mfaFactorID + `","factor_type":"totp","status":"verified"}`
 			admin := recorder.admin(t)
 
-			result, err := admin.UpdateMFAFactor(context.Background(), userID, factorID, testCase.options...)
+			result, err := admin.UpdateMFAFactor(context.Background(), mfaUserID, mfaFactorID, testCase.options...)
 			if err != nil {
 				t.Fatalf("UpdateMFAFactor: %v", err)
 			}
-			if factor := result.Factor(); factor.ID() != factorID {
+			if factor := result.Factor(); factor.ID() != mfaFactorID {
 				t.Errorf("ID = %q, want the served factor parsed", factor.ID())
 			}
 			request := recorder.requests[0]
-			if request.method != http.MethodPut || request.path != factorPath {
-				t.Errorf("request = %s %s, want PUT %s", request.method, request.path, factorPath)
+			if request.method != http.MethodPut || request.path != mfaFactorPath {
+				t.Errorf("request = %s %s, want PUT %s", request.method, request.path, mfaFactorPath)
 			}
 			if request.contentType != "application/json" {
 				t.Errorf("Content-Type = %q, want application/json", request.contentType)
