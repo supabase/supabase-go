@@ -18,7 +18,7 @@ require (
 
 require (
 	github.com/supabase/supabase-go/auth v0.1.0-alpha.9 // indirect
-	github.com/supabase/supabase-go/core v0.1.0-alpha.6 // indirect
+	github.com/supabase/supabase-go/core v0.1.0-alpha.7 // indirect
 )
 
 replace (
