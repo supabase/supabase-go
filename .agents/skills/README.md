@@ -55,12 +55,18 @@ Canonical knowledge should live in a single place. Examples include:
 
 This means that:
 
-- A skill's body must not restate what it can point to in canonical documents.
-- Skills are purely triggers that allow the agent to progress into the canonical sources.
-- Only where genuinely additive, a skill might add an operational note for agents that exists nowhere else.
-- The test for any line in this folder: it must say _when_ or _where_, never _what_ or _how_.
-  A line that states a norm belongs in a canonical document, with a pointer from a skill hosted here.
-- When guidance changes, the canonical document changes, and skills change only when the routing itself changes.
+- A skill's body must not restate what it can point to in other documents as canonical guidance.
+- Skills define triggers that allow the agent to progress into the sources of canonical guidance.
+- Skills should only contain what canonical guidance leaves out, meaning that skills should only repeat parts of canonical guidance document content (e.g. keywords) if that repetition helps with agent routing (i.e. skill frontmatter `description`).
+- Skills are intended only to be read by AI agents. While humans need to be able to maintain skills, the sole purpose of skills (beyond routing to canonical guidance) is to contain mechanical mandates that must exist because AI agents need them spelled out.
+- Canonical guidance that sits outside of this folder is intended to be read by both humans and AI agents, with priority given to readability for humans.
+- When canonical guidance needs to change then the canonical source document must change, with skills changing only when the routing itself changes or an agent-specific mandate needs addition or refinement.
+
+"Readability for humans" is a subjective concept, difficult to precisely pin down due to the fact that all humans differ in terms of their needs. However, many of us have encountered AI-authored content that is (at best) "chewy" to consume. Good content that humans enjoy reading often aligns with the principle of "less is more", including:
+
+- avoiding "word salad"
+- remaining succinct whilst simultaneously precise
+- broken up appropriately, with fewer long sentences and monster paragraphs
 
 ## Writing and Changing Skills
 
@@ -69,6 +75,6 @@ Keep them obvious, clean and simple:
 - The frontmatter `description` is the routing function in third person, stating what the skill covers and precisely when to use it, naming the files, identifiers and verbs a task would actually contain.
 - Descriptions should partition cleanly - if two skills could plausibly claim the same task then something is wrong.
 - Names are gerund ('ing) phrases in full words, matching this repository's naming policy.
-- Bodies are pointer lists of a dozen lines, nowhere near the specification's 500-line ceiling. A growing body is a sign content is leaking in that belongs in a canonical document.
+- Bodies are short, a routing pointer table and the mandates for agents.
 
 Ideally avoid AI-generated skills, prefer to only document the non-inferable (that is, the AI can read the source code, so don't regurgitate) and keep "progressive disclosure" in mind when writing or modifying skills.
