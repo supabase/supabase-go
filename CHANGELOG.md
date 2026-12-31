@@ -12,6 +12,12 @@ Refer to [`DEVELOPMENT.md`](DEVELOPMENT.md#changelogs) for the structure and for
 
 `Client.Storage` returns the composed Storage client.
 
+### Changed
+
+- Upgrades `core` from `v0.1.0-alpha.6` to `v0.1.0-alpha.7`.
+- Upgrades `postgrest` from `v0.1.0-alpha.7` to `v0.1.0-alpha.8`.
+- Upgrades `storage` to `v0.1.0-alpha.1`.
+
 ## `v0.1.0-alpha.10` (2026-12-17)
 
 ### Changed
