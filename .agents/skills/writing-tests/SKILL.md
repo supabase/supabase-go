@@ -1,6 +1,6 @@
 ---
 name: writing-tests
-description: Guides the shape of Go test functions in this repository, unit and integration alike - what one TestXxx function covers, when t.Run appears, what a test checks, how a helper reports a failure, how a test is named, which integrationtest directory it sits in and when a test is in-package rather than external. Use when writing, reworking, splitting, merging or reviewing a test in any _test.go file. ExampleXxx functions and a test's doc comment have skills of their own.
+description: Guides the shape of Go test functions in this repository, unit and integration alike - what one TestXxx function covers, when t.Run appears, what a test checks, how a helper reports a failure, how a test is named, which integrationtest directory it sits in, when a test is in-package rather than external and how the local stack's schema changes for a test that needs it to. Use when writing, reworking, splitting, merging or reviewing a test in any _test.go file. ExampleXxx functions and a test's doc comment have skills of their own.
 ---
 
 The following documents will be helpful:
@@ -9,6 +9,7 @@ The following documents will be helpful:
 | -------- | --- |
 | [`DEVELOPMENT.md`](../../../DEVELOPMENT.md#testing-conventions) | The Testing conventions section, the conventions a human contributor is told as well. |
 | [`DEVELOPMENT.md`](../../../DEVELOPMENT.md#two-postures-asuser-and-asproject) | The two postures of an integration test, `asuser` and `asproject`, and the rule that the key a test holds chooses its directory. |
+| [`DEVELOPMENT.md`](../../../DEVELOPMENT.md#integration-tests) | The Integration tests section, for the stack's one schema file, which is always edited in place for a test that needs a table, policy or function. |
 | [`writing-examples`](../writing-examples/SKILL.md) | `ExampleXxx` functions, which `go test` runs but which are documentation rather than tests. |
 | [`writing-commentary`](../writing-commentary/SKILL.md) | The doc comment every test carries, which records what the test pins and may name what the service does today. |
 
