@@ -273,40 +273,43 @@ func TestCollectSingleMaybeFunctionArrayValue(t *testing.T) {
 	}
 }
 
-// TestRPCValueSingleUnnamedJSONParameter proves the single-unnamed-parameter call from both sides
-// of PostgREST's payload rule: the arguments become the whole request body, and an array body is
-// accepted only when every element is an object carrying one shared key set.
-func TestRPCValueSingleUnnamedJSONParameter(t *testing.T) {
+// TestRPCValueSendsASingleUnnamedJSONParameterWhole proves the arguments of a
+// single-unnamed-parameter call become the whole request body, an array of uniform objects reaching
+// the parameter whole.
+func TestRPCValueSendsASingleUnnamedJSONParameterWhole(t *testing.T) {
 	client := newIntegrationClient(t)
 
-	t.Run("array of uniform objects reaches the parameter whole", func(t *testing.T) {
-		sum, _, err := postgrest.CollectRaw(
-			t.Context(),
-			client,
-			postgrest.RPC[int]("sum_json").Arguments([]map[string]int{{"value": 3}, {"value": 4}}).Value(),
-		)
-		if err != nil {
-			t.Fatalf("CollectRaw: %v", err)
-		}
-		if sum != 7 {
-			t.Errorf("sum = %d, want 7", sum)
-		}
-	})
+	sum, _, err := postgrest.CollectRaw(
+		t.Context(),
+		client,
+		postgrest.RPC[int]("sum_json").Arguments([]map[string]int{{"value": 3}, {"value": 4}}).Value(),
+	)
+	if err != nil {
+		t.Fatalf("CollectRaw: %v", err)
+	}
+	if sum != 7 {
+		t.Errorf("sum = %d, want 7", sum)
+	}
+}
 
-	t.Run("array of bare scalars is rejected by the payload rule", func(t *testing.T) {
-		_, _, err := postgrest.CollectRaw(
-			t.Context(),
-			client,
-			postgrest.RPC[int]("sum_json").Arguments([]int{3, 4}).Value(),
-		)
-		var typedError *postgrest.Error
-		if !errors.As(err, &typedError) {
-			t.Fatalf("want *postgrest.Error, got %T: %v", err, err)
-		}
-		if typedError.Code != "PGRST102" {
-			t.Errorf("Code = %q, want PGRST102 (array elements must share one key set)", typedError.Code)
-		}
-	})
+// TestRPCValueRejectsAnArrayOfBareScalarsByThePayloadRule proves the other side of PostgREST's
+// payload rule, that an array body is accepted only when every element is an object carrying one
+// shared key set.
+func TestRPCValueRejectsAnArrayOfBareScalarsByThePayloadRule(t *testing.T) {
+	client := newIntegrationClient(t)
+
+	_, _, err := postgrest.CollectRaw(
+		t.Context(),
+		client,
+		postgrest.RPC[int]("sum_json").Arguments([]int{3, 4}).Value(),
+	)
+	var typedError *postgrest.Error
+	if !errors.As(err, &typedError) {
+		t.Fatalf("want *postgrest.Error, got %T: %v", err, err)
+	}
+	if typedError.Code != "PGRST102" {
+		t.Errorf("Code = %q, want PGRST102 (array elements must share one key set)", typedError.Code)
+	}
 }
 
 // TestRPCDefaultParameterOmitted proves omitting Arguments sends the empty object, so a defaulted

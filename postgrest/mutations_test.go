@@ -245,35 +245,36 @@ func TestExecuteReturnsResponseWithoutDecoding(t *testing.T) {
 	}
 }
 
-// TestExecuteSentinels pins that Execute reports the same pre-flight sentinels as the read
-// functions, without any I/O: a nil client and an empty table name each fail before a request is
-// built.
-func TestExecuteSentinels(t *testing.T) {
-	t.Run("nil client", func(t *testing.T) {
-		_, err := postgrest.Execute(
-			t.Context(),
-			nil,
-			postgrest.From[instrument]("instruments").Insert(instrument{ID: 1, Name: "violin"}),
-		)
-		if !errors.Is(err, postgrest.ErrMissingClient) {
-			t.Errorf("want ErrMissingClient, got %v", err)
-		}
-	})
-	t.Run("empty table", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
-			t.Error("no HTTP request should be made for an empty table name")
-		}))
-		defer server.Close()
+// TestExecuteReportsMissingClientWithoutIO pins that Execute reports ErrMissingClient for a nil
+// client before a request is built, as the read functions do.
+func TestExecuteReportsMissingClientWithoutIO(t *testing.T) {
+	_, err := postgrest.Execute(
+		t.Context(),
+		nil,
+		postgrest.From[instrument]("instruments").Insert(instrument{ID: 1, Name: "violin"}),
+	)
+	if !errors.Is(err, postgrest.ErrMissingClient) {
+		t.Errorf("want ErrMissingClient, got %v", err)
+	}
+}
 
-		_, err := postgrest.Execute(
-			t.Context(),
-			newTestClient(t, server),
-			postgrest.From[instrument]("").Insert(instrument{ID: 1, Name: "violin"}),
-		)
-		if !errors.Is(err, postgrest.ErrMissingTable) {
-			t.Errorf("want ErrMissingTable, got %v", err)
-		}
-	})
+// TestExecuteReportsMissingTableWithoutIO pins that Execute reports ErrMissingTable for an empty
+// table name before any request is sent, as the read functions do, the handler proving the absence
+// of I/O by failing the test if reached.
+func TestExecuteReportsMissingTableWithoutIO(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+		t.Error("no HTTP request should be made for an empty table name")
+	}))
+	defer server.Close()
+
+	_, err := postgrest.Execute(
+		t.Context(),
+		newTestClient(t, server),
+		postgrest.From[instrument]("").Insert(instrument{ID: 1, Name: "violin"}),
+	)
+	if !errors.Is(err, postgrest.ErrMissingTable) {
+		t.Errorf("want ErrMissingTable, got %v", err)
+	}
 }
 
 // TestUpdateSendsPatchWithChanges pins the update wire shape through Execute: a PATCH to the table

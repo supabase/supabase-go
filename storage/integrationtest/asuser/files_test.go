@@ -20,16 +20,16 @@ import (
 // crosses the wire in many reads.
 const streamSize = 4 << 20
 
-// TestUploadAsASignedInUserRoundTrip uploads a multi-megabyte stream of unknown length to the
-// user's own folder in the public posters bucket, under the stack's policies, and reads it back
-// with Download, which proves the bytes arrived whole and that the key, with a space and a "?" in
-// it, reached the service as given. A second upload of the key is refused as KeyAlreadyExists until
-// WithUpsert replaces the file, and Update replaces it again. The content type and cache control an
-// option sets come back on the download, and a file uploaded with neither comes back with the types
-// the service records today, application/octet-stream and no-cache, which the service may change.
-// The refused upload sends a few bytes, which the connection's buffers hold whole before the
-// service answers, so the refusal is read rather than a broken write.
-func TestUploadAsASignedInUserRoundTrip(t *testing.T) {
+// TestUploadRoundTrip uploads a multi-megabyte stream of unknown length to the user's own folder in
+// the public posters bucket, under the stack's policies, and reads it back with Download, which
+// proves the bytes arrived whole and that the key, with a space and a "?" in it, reached the
+// service as given. A second upload of the key is refused as KeyAlreadyExists until WithUpsert
+// replaces the file, and Update replaces it again. The content type and cache control an option
+// sets come back on the download, and a file uploaded with neither comes back with the types the
+// service records today, application/octet-stream and no-cache, which the service may change. The
+// refused upload sends a few bytes, which the connection's buffers hold whole before the service
+// answers, so the refusal is read rather than a broken write.
+func TestUploadRoundTrip(t *testing.T) {
 	ctx := t.Context()
 	projectURL, apiKey := testkit.Credentials(t)
 	user := testkit.SignUpUser(t, projectURL, apiKey)

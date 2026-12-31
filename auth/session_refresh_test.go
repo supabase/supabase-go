@@ -71,26 +71,26 @@ func TestRefreshRetriesAFailureTheServerDidNotJudge(t *testing.T) {
 			})
 		})
 	}
+}
 
-	t.Run("a Retry-After longer than the backoff is waited in full", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			server := newInProcessSessionServer(t)
-			session := server.signIn(t, server.client(t), expiredAlready)
-			delayed := unavailable.answer()
-			delayed.retryAfter = "2"
-			server.script(tokenPath, delayed, answer{status: http.StatusOK})
+func TestRefreshWaitsARetryAfterLongerThanTheBackoffInFull(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := newInProcessSessionServer(t)
+		session := server.signIn(t, server.client(t), expiredAlready)
+		delayed := unavailable.answer()
+		delayed.retryAfter = "2"
+		server.script(tokenPath, delayed, answer{status: http.StatusOK})
 
-			if _, err := session.AccessToken(t.Context()); err != nil {
-				t.Fatalf("AccessToken: %v", err)
-			}
-			requests := server.requestsTo(tokenPath)
-			if len(requests) != 3 {
-				t.Fatalf("token requests = %d, want the sign-in, the failed attempt and the retry", len(requests))
-			}
-			if gap := requests[2].at.Sub(requests[1].at); gap != 2*time.Second {
-				t.Errorf("the retry waited %v, want the two seconds Retry-After asked for", gap)
-			}
-		})
+		if _, err := session.AccessToken(t.Context()); err != nil {
+			t.Fatalf("AccessToken: %v", err)
+		}
+		requests := server.requestsTo(tokenPath)
+		if len(requests) != 3 {
+			t.Fatalf("token requests = %d, want the sign-in, the failed attempt and the retry", len(requests))
+		}
+		if gap := requests[2].at.Sub(requests[1].at); gap != 2*time.Second {
+			t.Errorf("the retry waited %v, want the two seconds Retry-After asked for", gap)
+		}
 	})
 }
 
@@ -231,47 +231,74 @@ func TestRefreshFailureWithoutAVerdictIsNotRetried(t *testing.T) {
 	}
 }
 
-func TestRejectedRefreshEndsSessionAtMargin(t *testing.T) {
-	t.Run("a rejection with more than thirty seconds left is remembered and acted on at the margin", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			server := newInProcessSessionServer(t)
-			session := server.signIn(t, server.client(t), time.Hour)
+func TestARejectedRefreshWithMoreThanThirtySecondsLeftIsRememberedAndActedOnAtTheMargin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := newInProcessSessionServer(t)
+		session := server.signIn(t, server.client(t), time.Hour)
+		store := &recordingStore{}
+		if err := session.Persist(t.Context(), store); err != nil {
+			t.Fatalf("Persist: %v", err)
+		}
+		server.script(tokenPath, refreshRejected.answer())
+
+		result, err := session.Refresh(t.Context())
+		if result != nil || errors.Is(err, auth.ErrSessionExpired) {
+			t.Fatalf("Refresh() = (%v, %v), want the rejection with the session kept", result, err)
+		}
+		assertServerError(t, err, refreshRejected)
+		result, err = session.Refresh(t.Context())
+		if result != nil || errors.Is(err, auth.ErrSessionExpired) {
+			t.Fatalf("a repeat Refresh() = (%v, %v), want the remembered rejection with the session kept", result, err)
+		}
+		assertServerError(t, err, refreshRejected)
+		if hits := server.requestsTo(tokenPath); len(hits) != 2 {
+			t.Errorf("token requests = %d, want the sign-in and the rejected refresh, the repeat sending nothing", len(hits))
+		}
+		assertHoldsMinted(t, server, session, 0)
+		if saved := store.savedRefreshTokens(t); !slices.Equal(saved, []string{"refresh-1"}) || store.deleteCount() != 0 {
+			t.Errorf("the store saved %v with %d deletes, want its first write alone", saved, store.deleteCount())
+		}
+
+		time.Sleep(time.Hour - 31*time.Second)
+		assertHoldsMinted(t, server, session, 0)
+
+		time.Sleep(2 * time.Second)
+		accessToken, err := session.AccessToken(t.Context())
+		if accessToken != "" || !errors.Is(err, auth.ErrSessionExpired) {
+			t.Fatalf("AccessToken() with 29 seconds left = (%q, %v), want ErrSessionExpired", accessToken, err)
+		}
+		assertServerError(t, err, refreshRejected)
+		if hits := server.requestsTo(tokenPath); len(hits) != 2 {
+			t.Errorf("token requests = %d, want none since the rejection", len(hits))
+		}
+		if store.deleteCount() != 1 || store.stored() != nil {
+			t.Errorf("store deletes = %d holding %s, want the store cleared", store.deleteCount(), store.stored())
+		}
+		if session.RefreshToken() != "" || session.User() != nil {
+			t.Error("the ended session still holds credentials")
+		}
+		if result, err := session.Refresh(t.Context()); result != nil || !errors.Is(err, auth.ErrSessionExpired) {
+			t.Errorf("Refresh() after the session ended = (%v, %v), want ErrSessionExpired", result, err)
+		}
+	})
+}
+
+func TestARejectedRefreshWithThirtySecondsOrLessLeftEndsTheSession(t *testing.T) {
+	for _, rejection := range []scriptedError{refreshRejected, refreshAlreadyUsed, refreshNoSession, sessionExpired, userBanned, validationFailed} {
+		t.Run(rejection.code, func(t *testing.T) {
+			server := newSessionServer(t)
+			session := server.signIn(t, server.client(t), expiresSoon)
 			store := &recordingStore{}
 			if err := session.Persist(t.Context(), store); err != nil {
 				t.Fatalf("Persist: %v", err)
 			}
-			server.script(tokenPath, refreshRejected.answer())
+			server.script(tokenPath, rejection.answer())
 
-			result, err := session.Refresh(t.Context())
-			if result != nil || errors.Is(err, auth.ErrSessionExpired) {
-				t.Fatalf("Refresh() = (%v, %v), want the rejection with the session kept", result, err)
-			}
-			assertServerError(t, err, refreshRejected)
-			result, err = session.Refresh(t.Context())
-			if result != nil || errors.Is(err, auth.ErrSessionExpired) {
-				t.Fatalf("a repeat Refresh() = (%v, %v), want the remembered rejection with the session kept", result, err)
-			}
-			assertServerError(t, err, refreshRejected)
-			if hits := server.requestsTo(tokenPath); len(hits) != 2 {
-				t.Errorf("token requests = %d, want the sign-in and the rejected refresh, the repeat sending nothing", len(hits))
-			}
-			assertHoldsMinted(t, server, session, 0)
-			if saved := store.savedRefreshTokens(t); !slices.Equal(saved, []string{"refresh-1"}) || store.deleteCount() != 0 {
-				t.Errorf("the store saved %v with %d deletes, want its first write alone", saved, store.deleteCount())
-			}
-
-			time.Sleep(time.Hour - 31*time.Second)
-			assertHoldsMinted(t, server, session, 0)
-
-			time.Sleep(2 * time.Second)
 			accessToken, err := session.AccessToken(t.Context())
 			if accessToken != "" || !errors.Is(err, auth.ErrSessionExpired) {
-				t.Fatalf("AccessToken() with 29 seconds left = (%q, %v), want ErrSessionExpired", accessToken, err)
+				t.Fatalf("AccessToken() = (%q, %v), want ErrSessionExpired", accessToken, err)
 			}
-			assertServerError(t, err, refreshRejected)
-			if hits := server.requestsTo(tokenPath); len(hits) != 2 {
-				t.Errorf("token requests = %d, want none since the rejection", len(hits))
-			}
+			assertServerError(t, err, rejection)
 			if store.deleteCount() != 1 || store.stored() != nil {
 				t.Errorf("store deletes = %d holding %s, want the store cleared", store.deleteCount(), store.stored())
 			}
@@ -281,72 +308,44 @@ func TestRejectedRefreshEndsSessionAtMargin(t *testing.T) {
 			if result, err := session.Refresh(t.Context()); result != nil || !errors.Is(err, auth.ErrSessionExpired) {
 				t.Errorf("Refresh() after the session ended = (%v, %v), want ErrSessionExpired", result, err)
 			}
-		})
-	})
-
-	t.Run("a rejection with thirty seconds or less left ends the session", func(t *testing.T) {
-		for _, rejection := range []scriptedError{refreshRejected, refreshAlreadyUsed, refreshNoSession, sessionExpired, userBanned, validationFailed} {
-			t.Run(rejection.code, func(t *testing.T) {
-				server := newSessionServer(t)
-				session := server.signIn(t, server.client(t), expiresSoon)
-				store := &recordingStore{}
-				if err := session.Persist(t.Context(), store); err != nil {
-					t.Fatalf("Persist: %v", err)
-				}
-				server.script(tokenPath, rejection.answer())
-
-				accessToken, err := session.AccessToken(t.Context())
-				if accessToken != "" || !errors.Is(err, auth.ErrSessionExpired) {
-					t.Fatalf("AccessToken() = (%q, %v), want ErrSessionExpired", accessToken, err)
-				}
-				assertServerError(t, err, rejection)
-				if store.deleteCount() != 1 || store.stored() != nil {
-					t.Errorf("store deletes = %d holding %s, want the store cleared", store.deleteCount(), store.stored())
-				}
-				if session.RefreshToken() != "" || session.User() != nil {
-					t.Error("the ended session still holds credentials")
-				}
-				if result, err := session.Refresh(t.Context()); result != nil || !errors.Is(err, auth.ErrSessionExpired) {
-					t.Errorf("Refresh() after the session ended = (%v, %v), want ErrSessionExpired", result, err)
-				}
-				if hits := server.requestsTo(tokenPath); len(hits) != 2 {
-					t.Errorf("token requests = %d, want the sign-in and the rejected refresh with none once the session ended", len(hits))
-				}
-			})
-		}
-	})
-
-	t.Run("a store that cannot be cleared is reported with ErrSessionExpired", func(t *testing.T) {
-		ending := func(t *testing.T) (*auth.Session, *recordingStore) {
-			t.Helper()
-			server := newSessionServer(t)
-			session := server.signIn(t, server.client(t), expiresSoon)
-			store := &recordingStore{deleteErr: errors.New("disk gone")}
-			if err := session.Persist(t.Context(), store); err != nil {
-				t.Fatalf("Persist: %v", err)
+			if hits := server.requestsTo(tokenPath); len(hits) != 2 {
+				t.Errorf("token requests = %d, want the sign-in and the rejected refresh with none once the session ended", len(hits))
 			}
-			server.script(tokenPath, refreshRejected.answer())
-			return session, store
-		}
-
-		t.Run("by AccessToken", func(t *testing.T) {
-			session, store := ending(t)
-			accessToken, err := session.AccessToken(t.Context())
-			if accessToken != "" || !errors.Is(err, auth.ErrSessionExpired) || !reportsNotCleared(err, store) {
-				t.Errorf("AccessToken() = (%q, %v), want ErrSessionExpired with ErrSessionNotCleared joined", accessToken, err)
-			}
-			assertServerError(t, err, refreshRejected)
 		})
+	}
+}
 
-		t.Run("by Refresh", func(t *testing.T) {
-			session, store := ending(t)
-			result, err := session.Refresh(t.Context())
-			if result != nil || !errors.Is(err, auth.ErrSessionExpired) || !reportsNotCleared(err, store) {
-				t.Errorf("Refresh() = (%v, %v), want ErrSessionExpired with ErrSessionNotCleared joined", result, err)
-			}
-			assertServerError(t, err, refreshRejected)
-		})
-	})
+// endingWithAStoreThatCannotBeCleared signs a session in inside the expiry margin, persists it to a
+// store that fails to clear and scripts the server to reject its refresh, so the next call ends the
+// session and meets the store's failure.
+func endingWithAStoreThatCannotBeCleared(t *testing.T) (*auth.Session, *recordingStore) {
+	t.Helper()
+	server := newSessionServer(t)
+	session := server.signIn(t, server.client(t), expiresSoon)
+	store := &recordingStore{deleteErr: errors.New("disk gone")}
+	if err := session.Persist(t.Context(), store); err != nil {
+		t.Fatalf("Persist: %v", err)
+	}
+	server.script(tokenPath, refreshRejected.answer())
+	return session, store
+}
+
+func TestAccessTokenReportsAStoreThatCannotBeClearedWithErrSessionExpired(t *testing.T) {
+	session, store := endingWithAStoreThatCannotBeCleared(t)
+	accessToken, err := session.AccessToken(t.Context())
+	if accessToken != "" || !errors.Is(err, auth.ErrSessionExpired) || !reportsNotCleared(err, store) {
+		t.Errorf("AccessToken() = (%q, %v), want ErrSessionExpired with ErrSessionNotCleared joined", accessToken, err)
+	}
+	assertServerError(t, err, refreshRejected)
+}
+
+func TestRefreshReportsAStoreThatCannotBeClearedWithErrSessionExpired(t *testing.T) {
+	session, store := endingWithAStoreThatCannotBeCleared(t)
+	result, err := session.Refresh(t.Context())
+	if result != nil || !errors.Is(err, auth.ErrSessionExpired) || !reportsNotCleared(err, store) {
+		t.Errorf("Refresh() = (%v, %v), want ErrSessionExpired with ErrSessionNotCleared joined", result, err)
+	}
+	assertServerError(t, err, refreshRejected)
 }
 
 func TestReadersJoinTheRetryingRefresh(t *testing.T) {

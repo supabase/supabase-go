@@ -337,48 +337,46 @@ func TestCollectDoesNotRetryWhenDisabledByClient(t *testing.T) {
 // default in both directions and applies to that call alone - the same client and query without the
 // option follow the client default again.
 func TestCollectPerReadRetryOverridesClient(t *testing.T) {
-	t.Run("opts a retrying client out", func(t *testing.T) {
-		server, retryCounts := scriptedServer(t, scriptedResponse{status: 520})
-		client, _ := newRetryTestClient(t, server.URL)
-		query := From[map[string]any]("instruments")
+	const once, inFull = 1, 1 + exchange.MaximumRetries
+	testCases := []struct {
+		name            string
+		clientOptions   []configuration.Option
+		override        bool
+		withOverride    int // requests the overridden read sends
+		withoutOverride int // requests the same read without the option sends
+	}{
+		{name: "opts a retrying client out", override: false, withOverride: once, withoutOverride: inFull},
+		{
+			name:            "opts a non-retrying client in",
+			clientOptions:   []configuration.Option{configuration.WithRetry(false)},
+			override:        true,
+			withOverride:    inFull,
+			withoutOverride: once,
+		},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			server, retryCounts := scriptedServer(t, scriptedResponse{status: 520})
+			client, _ := newRetryTestClient(t, server.URL, testCase.clientOptions...)
+			query := From[map[string]any]("instruments")
 
-		if _, _, err := Collect(t.Context(), client, query, WithRetry(false)); err == nil {
-			t.Fatal("Collect succeeded, want an error")
-		}
-		if got := len(*retryCounts); got != 1 {
-			t.Errorf("requests with WithRetry(false) = %d, want 1", got)
-		}
+			if _, _, err := Collect(t.Context(), client, query, WithRetry(testCase.override)); err == nil {
+				t.Fatal("Collect succeeded, want an error")
+			}
+			if got := len(*retryCounts); got != testCase.withOverride {
+				t.Errorf("requests with WithRetry(%t) = %d, want %d", testCase.override, got, testCase.withOverride)
+			}
 
-		// The override was scoped to that call: the same read without the option retries in full.
-		if _, _, err := Collect(t.Context(), client, query); err == nil {
-			t.Fatal("Collect succeeded, want an error")
-		}
-		if got := len(*retryCounts) - 1; got != 1+exchange.MaximumRetries {
-			t.Errorf("requests without the option = %d, want %d", got, 1+exchange.MaximumRetries)
-		}
-	})
-
-	t.Run("opts a non-retrying client in", func(t *testing.T) {
-		server, retryCounts := scriptedServer(t, scriptedResponse{status: 520})
-		client, _ := newRetryTestClient(t, server.URL, configuration.WithRetry(false))
-		query := From[map[string]any]("instruments")
-
-		if _, _, err := Collect(t.Context(), client, query, WithRetry(true)); err == nil {
-			t.Fatal("Collect succeeded, want an error")
-		}
-		if got := len(*retryCounts); got != 1+exchange.MaximumRetries {
-			t.Errorf("requests with WithRetry(true) = %d, want %d", got, 1+exchange.MaximumRetries)
-		}
-
-		// The override was scoped to that call: the same read without the option sends exactly
-		// once.
-		if _, _, err := Collect(t.Context(), client, query); err == nil {
-			t.Fatal("Collect succeeded, want an error")
-		}
-		if got := len(*retryCounts) - (1 + exchange.MaximumRetries); got != 1 {
-			t.Errorf("requests without the option = %d, want 1", got)
-		}
-	})
+			// The override was scoped to that call, so the same read without the option follows the
+			// client default again.
+			if _, _, err := Collect(t.Context(), client, query); err == nil {
+				t.Fatal("Collect succeeded, want an error")
+			}
+			if got := len(*retryCounts) - testCase.withOverride; got != testCase.withoutOverride {
+				t.Errorf("requests without the option = %d, want %d", got, testCase.withoutOverride)
+			}
+		})
+	}
 }
 
 // TestCollectAbandonsRetryWhenContextEnds proves the caller's context is the stop authority: once
@@ -623,51 +621,51 @@ func TestExecuteRenewalAppliesToMutations(t *testing.T) {
 	}
 }
 
-// TestExecuteRenewalIgnoresRetryToggle proves the retry toggle governs only transient re-sends:
-// with retries disabled a 401 still renews, while a 503 surfaces at once.
-func TestExecuteRenewalIgnoresRetryToggle(t *testing.T) {
-	t.Run("a 401 still renews with retries disabled", func(t *testing.T) {
-		server, headers := recordingScriptedServer(
-			t,
-			unauthorized,
-			scriptedResponse{status: http.StatusOK, body: "[]"},
-		)
-		provider, calls := countingProvider("token-1", "token-2")
-		base, _ := newRetryTestClient(t, server.URL, configuration.WithRetry(false))
-		client := base.WithAccessTokenProvider(provider)
+// TestExecuteRenewsOnA401WithRetriesDisabled proves the retry toggle governs only transient
+// re-sends, so with retries disabled a 401 still renews.
+func TestExecuteRenewsOnA401WithRetriesDisabled(t *testing.T) {
+	server, headers := recordingScriptedServer(
+		t,
+		unauthorized,
+		scriptedResponse{status: http.StatusOK, body: "[]"},
+	)
+	provider, calls := countingProvider("token-1", "token-2")
+	base, _ := newRetryTestClient(t, server.URL, configuration.WithRetry(false))
+	client := base.WithAccessTokenProvider(provider)
 
-		if _, _, err := Collect(t.Context(), client, From[map[string]any]("instruments")); err != nil {
-			t.Fatalf("Collect: %v", err)
-		}
-		if *calls != 2 {
-			t.Errorf("provider calls = %d, want 2 (renewal ignores the retry toggle)", *calls)
-		}
-		if got := len(*headers); got != 2 {
-			t.Errorf("requests = %d, want 2", got)
-		}
-	})
+	if _, _, err := Collect(t.Context(), client, From[map[string]any]("instruments")); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if *calls != 2 {
+		t.Errorf("provider calls = %d, want 2 (renewal ignores the retry toggle)", *calls)
+	}
+	if got := len(*headers); got != 2 {
+		t.Errorf("requests = %d, want 2", got)
+	}
+}
 
-	t.Run("a 503 still surfaces immediately with retries disabled", func(t *testing.T) {
-		server, headers := recordingScriptedServer(t, scriptedResponse{status: http.StatusServiceUnavailable})
-		provider, calls := countingProvider("token-1")
-		base, _ := newRetryTestClient(t, server.URL, configuration.WithRetry(false))
-		client := base.WithAccessTokenProvider(provider)
+// TestExecuteSurfacesA503AtOnceWithRetriesDisabled proves that with retries disabled a 503 surfaces
+// at once and renews nothing, since the toggle governs transient re-sends.
+func TestExecuteSurfacesA503AtOnceWithRetriesDisabled(t *testing.T) {
+	server, headers := recordingScriptedServer(t, scriptedResponse{status: http.StatusServiceUnavailable})
+	provider, calls := countingProvider("token-1")
+	base, _ := newRetryTestClient(t, server.URL, configuration.WithRetry(false))
+	client := base.WithAccessTokenProvider(provider)
 
-		_, _, err := Collect(t.Context(), client, From[map[string]any]("instruments"))
-		var postgrestError *Error
-		if !errors.As(err, &postgrestError) {
-			t.Fatalf("want *Error, got %T: %v", err, err)
-		}
-		if postgrestError.HTTPStatus != http.StatusServiceUnavailable {
-			t.Errorf("HTTPStatus = %d, want 503", postgrestError.HTTPStatus)
-		}
-		if got := len(*headers); got != 1 {
-			t.Errorf("requests = %d, want 1 (the toggle governs transient re-sends)", got)
-		}
-		if *calls != 1 {
-			t.Errorf("provider calls = %d, want 1 (no renewal on a non-401)", *calls)
-		}
-	})
+	_, _, err := Collect(t.Context(), client, From[map[string]any]("instruments"))
+	var postgrestError *Error
+	if !errors.As(err, &postgrestError) {
+		t.Fatalf("want *Error, got %T: %v", err, err)
+	}
+	if postgrestError.HTTPStatus != http.StatusServiceUnavailable {
+		t.Errorf("HTTPStatus = %d, want 503", postgrestError.HTTPStatus)
+	}
+	if got := len(*headers); got != 1 {
+		t.Errorf("requests = %d, want 1 (the toggle governs transient re-sends)", got)
+	}
+	if *calls != 1 {
+		t.Errorf("provider calls = %d, want 1 (no renewal on a non-401)", *calls)
+	}
 }
 
 // TestExecuteRenewalBudgetExhausted proves renewal shares the per-call cap: a server that always
@@ -737,31 +735,29 @@ func TestExecuteRenewalReSendsUnchangedToken(t *testing.T) {
 // TestExecuteRenewalProviderFailureFailsCall proves a failing renewal ends the call: the provider's
 // error is wrapped and matchable, and nothing is re-sent.
 func TestExecuteRenewalProviderFailureFailsCall(t *testing.T) {
-	t.Run("a renewal error fails the call wrapped", func(t *testing.T) {
-		server, headers := recordingScriptedServer(t, unauthorized)
-		sentinel := errors.New("refresh failed")
-		calls := 0
-		provider := func(context.Context) (string, error) {
-			calls++
-			if calls == 1 {
-				return "token-1", nil
-			}
-			return "", sentinel
+	server, headers := recordingScriptedServer(t, unauthorized)
+	sentinel := errors.New("refresh failed")
+	calls := 0
+	provider := func(context.Context) (string, error) {
+		calls++
+		if calls == 1 {
+			return "token-1", nil
 		}
-		base, _ := newRetryTestClient(t, server.URL)
-		client := base.WithAccessTokenProvider(provider)
+		return "", sentinel
+	}
+	base, _ := newRetryTestClient(t, server.URL)
+	client := base.WithAccessTokenProvider(provider)
 
-		_, _, err := Collect(t.Context(), client, From[map[string]any]("instruments"))
-		if !errors.Is(err, sentinel) {
-			t.Fatalf("errors.Is(err, sentinel) = false, want true: %v", err)
-		}
-		if !strings.Contains(err.Error(), "postgrest: resolving access token") {
-			t.Errorf("error = %q, want it to mention resolving the access token", err.Error())
-		}
-		if got := len(*headers); got != 1 {
-			t.Errorf("requests = %d, want 1 (the failing renewal precedes any re-send)", got)
-		}
-	})
+	_, _, err := Collect(t.Context(), client, From[map[string]any]("instruments"))
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("errors.Is(err, sentinel) = false, want true: %v", err)
+	}
+	if !strings.Contains(err.Error(), "postgrest: resolving access token") {
+		t.Errorf("error = %q, want it to mention resolving the access token", err.Error())
+	}
+	if got := len(*headers); got != 1 {
+		t.Errorf("requests = %d, want 1 (the failing renewal precedes any re-send)", got)
+	}
 }
 
 // TestExecuteSharedBudgetAcrossTransientAndRenewal proves transient retries and renewals draw on

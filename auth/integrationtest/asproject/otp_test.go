@@ -77,68 +77,84 @@ func TestSignInWithOTPByEmailCreatesTheAccount(t *testing.T) {
 	}, account.ID(), email)
 }
 
-// TestVerifyOTPSignsIn redeems each kind of code an email carries, by code or by token hash, and
-// proves the session each answers with and what each changes on the account. The stack has no mail
-// server, so the project mints every code.
-func TestVerifyOTPSignsIn(t *testing.T) {
+// TestVerifyOTPOfASignUpConfirmationConfirmsTheAddress redeems a sign-up confirmation by token hash
+// and proves the session it answers with and that the address is confirmed. The stack has no mail
+// server, so the project mints the code.
+func TestVerifyOTPOfASignUpConfirmationConfirmsTheAddress(t *testing.T) {
+	client := newAuthClient(t)
+	admin := newAdmin(t)
+
+	email := testkit.UniqueEmail(t)
+	link, err := admin.GenerateLink(t.Context(), auth.NewLinkRequest(email).Signup(testkit.Password))
+	if err != nil {
+		t.Fatalf("GenerateLink(Signup): %v", err)
+	}
+	if !link.User().EmailConfirmedAt().IsZero() {
+		t.Fatal("EmailConfirmedAt() is set before the confirmation is redeemed, want zero")
+	}
+	session := redeemOnce(t, client, func(ctx context.Context) (*auth.VerifyOTPResult, error) {
+		return client.VerifyOTPByTokenHash(ctx, link.HashedToken(), otp.TypeEmail)
+	}, link.User().ID(), email)
+	if session.User().EmailConfirmedAt().IsZero() {
+		t.Error("EmailConfirmedAt() is zero, want the confirmation recorded")
+	}
+}
+
+// TestVerifyOTPOfARecoveryCodeSignsTheUserIn redeems a recovery code by code and proves the session
+// it answers with. The stack has no mail server, so the project mints the code.
+func TestVerifyOTPOfARecoveryCodeSignsTheUserIn(t *testing.T) {
 	projectURL, apiKey := testkit.Credentials(t)
 	client := newAuthClient(t)
 	admin := newAdmin(t)
 
-	t.Run("a sign-up confirmation confirms the address", func(t *testing.T) {
-		email := testkit.UniqueEmail(t)
-		link, err := admin.GenerateLink(t.Context(), auth.NewLinkRequest(email).Signup(testkit.Password))
-		if err != nil {
-			t.Fatalf("GenerateLink(Signup): %v", err)
-		}
-		if !link.User().EmailConfirmedAt().IsZero() {
-			t.Fatal("EmailConfirmedAt() is set before the confirmation is redeemed, want zero")
-		}
-		session := redeemOnce(t, client, func(ctx context.Context) (*auth.VerifyOTPResult, error) {
-			return client.VerifyOTPByTokenHash(ctx, link.HashedToken(), otp.TypeEmail)
-		}, link.User().ID(), email)
-		if session.User().EmailConfirmedAt().IsZero() {
-			t.Error("EmailConfirmedAt() is zero, want the confirmation recorded")
-		}
-	})
+	user := testkit.SignUpUser(t, projectURL, apiKey)
+	link, err := admin.GenerateLink(t.Context(), auth.NewLinkRequest(user.Email).Recovery())
+	if err != nil {
+		t.Fatalf("GenerateLink(Recovery): %v", err)
+	}
+	redeemOnce(t, client, func(ctx context.Context) (*auth.VerifyOTPResult, error) {
+		return client.VerifyOTPByEmail(ctx, user.Email, link.EmailOTP(), otp.TypeRecovery)
+	}, user.ID, user.Email)
+}
 
-	t.Run("a recovery code signs the user in", func(t *testing.T) {
-		user := testkit.SignUpUser(t, projectURL, apiKey)
-		link, err := admin.GenerateLink(t.Context(), auth.NewLinkRequest(user.Email).Recovery())
-		if err != nil {
-			t.Fatalf("GenerateLink(Recovery): %v", err)
-		}
-		redeemOnce(t, client, func(ctx context.Context) (*auth.VerifyOTPResult, error) {
-			return client.VerifyOTPByEmail(ctx, user.Email, link.EmailOTP(), otp.TypeRecovery)
-		}, user.ID, user.Email)
-	})
+// TestVerifyOTPOfAnInvitationConfirmsTheInvitedAddress redeems an invitation by token hash and
+// proves the session it answers with and that the invited address is confirmed. The stack has no
+// mail server, so the project mints the code.
+func TestVerifyOTPOfAnInvitationConfirmsTheInvitedAddress(t *testing.T) {
+	client := newAuthClient(t)
+	admin := newAdmin(t)
 
-	t.Run("an invitation confirms the invited address", func(t *testing.T) {
-		email := testkit.UniqueEmail(t)
-		link, err := admin.GenerateLink(t.Context(), auth.NewLinkRequest(email).Invite())
-		if err != nil {
-			t.Fatalf("GenerateLink(Invite): %v", err)
-		}
-		session := redeemOnce(t, client, func(ctx context.Context) (*auth.VerifyOTPResult, error) {
-			return client.VerifyOTPByTokenHash(ctx, link.HashedToken(), otp.TypeInvite)
-		}, link.User().ID(), email)
-		if user := session.User(); user.InvitedAt().IsZero() || user.EmailConfirmedAt().IsZero() {
-			t.Errorf("the invited user = (invited at %v, confirmed at %v), want both set", user.InvitedAt(), user.EmailConfirmedAt())
-		}
-	})
+	email := testkit.UniqueEmail(t)
+	link, err := admin.GenerateLink(t.Context(), auth.NewLinkRequest(email).Invite())
+	if err != nil {
+		t.Fatalf("GenerateLink(Invite): %v", err)
+	}
+	session := redeemOnce(t, client, func(ctx context.Context) (*auth.VerifyOTPResult, error) {
+		return client.VerifyOTPByTokenHash(ctx, link.HashedToken(), otp.TypeInvite)
+	}, link.User().ID(), email)
+	if user := session.User(); user.InvitedAt().IsZero() || user.EmailConfirmedAt().IsZero() {
+		t.Errorf("the invited user = (invited at %v, confirmed at %v), want both set", user.InvitedAt(), user.EmailConfirmedAt())
+	}
+}
 
-	t.Run("an email change moves the account to the new address", func(t *testing.T) {
-		user := testkit.SignUpUser(t, projectURL, apiKey)
-		newEmail := testkit.UniqueEmail(t)
-		link, err := admin.GenerateLink(t.Context(), auth.NewLinkRequest(user.Email).EmailChangeToCurrent(newEmail))
-		if err != nil {
-			t.Fatalf("GenerateLink(EmailChangeToCurrent): %v", err)
-		}
-		session := redeemOnce(t, client, func(ctx context.Context) (*auth.VerifyOTPResult, error) {
-			return client.VerifyOTPByTokenHash(ctx, link.HashedToken(), otp.TypeEmailChange)
-		}, user.ID, newEmail)
-		if pending := session.User().NewEmail(); pending != "" {
-			t.Errorf("NewEmail() = %q, want no change pending once it completed", pending)
-		}
-	})
+// TestVerifyOTPOfAnEmailChangeMovesTheAccountToTheNewAddress redeems an email change by token hash
+// and proves the session it answers with and that no change is left pending. The stack has no mail
+// server, so the project mints the code.
+func TestVerifyOTPOfAnEmailChangeMovesTheAccountToTheNewAddress(t *testing.T) {
+	projectURL, apiKey := testkit.Credentials(t)
+	client := newAuthClient(t)
+	admin := newAdmin(t)
+
+	user := testkit.SignUpUser(t, projectURL, apiKey)
+	newEmail := testkit.UniqueEmail(t)
+	link, err := admin.GenerateLink(t.Context(), auth.NewLinkRequest(user.Email).EmailChangeToCurrent(newEmail))
+	if err != nil {
+		t.Fatalf("GenerateLink(EmailChangeToCurrent): %v", err)
+	}
+	session := redeemOnce(t, client, func(ctx context.Context) (*auth.VerifyOTPResult, error) {
+		return client.VerifyOTPByTokenHash(ctx, link.HashedToken(), otp.TypeEmailChange)
+	}, user.ID, newEmail)
+	if pending := session.User().NewEmail(); pending != "" {
+		t.Errorf("NewEmail() = %q, want no change pending once it completed", pending)
+	}
 }

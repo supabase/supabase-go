@@ -151,36 +151,52 @@ func TestCreateBucketTwiceFailsWithBucketAlreadyExists(t *testing.T) {
 	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusConflict, "BucketAlreadyExists")
 }
 
-// TestBucketWritesCarryTheServiceCodes pins the code and both statuses the service answers each
-// refusal with, as the project, for the inputs the module sends without judging them.
-func TestBucketWritesCarryTheServiceCodes(t *testing.T) {
-	ctx := t.Context()
+// TestCreateBucketWithAnEmptyIDIsInvalidBucketName pins the code and both statuses the service
+// answers an empty id with, which the module sends without judging it.
+func TestCreateBucketWithAnEmptyIDIsInvalidBucketName(t *testing.T) {
 	client := storagetest.NewClient(t, testkit.SecretCredentials)
-	missing := storagetest.UniqueName("no-such-bucket")
+	result, err := client.CreateBucket(t.Context(), "")
+	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusBadRequest, "InvalidBucketName")
+}
 
-	t.Run("an empty id on create", func(t *testing.T) {
-		result, err := client.CreateBucket(ctx, "")
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusBadRequest, "InvalidBucketName")
-	})
-	t.Run("a size limit above the project's", func(t *testing.T) {
-		// Above the 50 MiB that the stack's storage.file_size_limit defaults to.
-		result, err := client.CreateBucket(ctx, storagetest.UniqueName("too-large"), bucketsettings.WithFileSizeLimit(1<<30))
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusRequestEntityTooLarge, "EntityTooLarge")
-	})
-	t.Run("an update choosing no setting", func(t *testing.T) {
-		result, err := client.UpdateBucket(ctx, "scores")
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusBadRequest, "InvalidRequest")
-	})
-	t.Run("an update of a bucket that does not exist", func(t *testing.T) {
-		result, err := client.UpdateBucket(ctx, missing, bucketsettings.WithPublic(true))
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
-	})
-	t.Run("emptying a bucket that does not exist", func(t *testing.T) {
-		result, err := client.EmptyBucket(ctx, missing)
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
-	})
-	t.Run("deleting a bucket that does not exist", func(t *testing.T) {
-		result, err := client.DeleteBucket(ctx, missing)
-		storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
-	})
+// TestCreateBucketWithASizeLimitAboveTheProjectsIsEntityTooLarge pins the code and both statuses
+// the service answers a file size limit above the project's with, which the module sends without
+// judging it.
+func TestCreateBucketWithASizeLimitAboveTheProjectsIsEntityTooLarge(t *testing.T) {
+	client := storagetest.NewClient(t, testkit.SecretCredentials)
+	// Above the 50 MiB that the stack's storage.file_size_limit defaults to.
+	result, err := client.CreateBucket(t.Context(), storagetest.UniqueName("too-large"), bucketsettings.WithFileSizeLimit(1<<30))
+	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusRequestEntityTooLarge, "EntityTooLarge")
+}
+
+// TestUpdateBucketChoosingNoSettingIsInvalidRequest pins the code and both statuses the service
+// answers an update that chooses no setting with, which the module sends without judging it.
+func TestUpdateBucketChoosingNoSettingIsInvalidRequest(t *testing.T) {
+	client := storagetest.NewClient(t, testkit.SecretCredentials)
+	result, err := client.UpdateBucket(t.Context(), "scores")
+	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusBadRequest, "InvalidRequest")
+}
+
+// TestUpdateBucketOfABucketThatDoesNotExistIsNoSuchBucket pins the code and both statuses the
+// service answers an update of a bucket that does not exist with.
+func TestUpdateBucketOfABucketThatDoesNotExistIsNoSuchBucket(t *testing.T) {
+	client := storagetest.NewClient(t, testkit.SecretCredentials)
+	result, err := client.UpdateBucket(t.Context(), storagetest.UniqueName("no-such-bucket"), bucketsettings.WithPublic(true))
+	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
+}
+
+// TestEmptyBucketOfABucketThatDoesNotExistIsNoSuchBucket pins the code and both statuses the
+// service answers the emptying of a bucket that does not exist with.
+func TestEmptyBucketOfABucketThatDoesNotExistIsNoSuchBucket(t *testing.T) {
+	client := storagetest.NewClient(t, testkit.SecretCredentials)
+	result, err := client.EmptyBucket(t.Context(), storagetest.UniqueName("no-such-bucket"))
+	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
+}
+
+// TestDeleteBucketOfABucketThatDoesNotExistIsNoSuchBucket pins the code and both statuses the
+// service answers the deletion of a bucket that does not exist with.
+func TestDeleteBucketOfABucketThatDoesNotExistIsNoSuchBucket(t *testing.T) {
+	client := storagetest.NewClient(t, testkit.SecretCredentials)
+	result, err := client.DeleteBucket(t.Context(), storagetest.UniqueName("no-such-bucket"))
+	storagetest.AssertServerError(t, result, err, http.StatusBadRequest, http.StatusNotFound, "NoSuchBucket")
 }

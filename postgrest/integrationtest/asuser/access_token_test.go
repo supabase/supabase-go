@@ -236,31 +236,21 @@ func TestAccessTokenRPCCarriesClaims(t *testing.T) {
 	alice := testkit.SignUpUser(t, projectURL, apiKey)
 	aliceClient := newIntegrationClient(t).WithAccessTokenProvider(configuration.NewAccessTokenProvider(alice.AccessToken))
 
-	t.Run("via POST", func(t *testing.T) {
-		id, _, err := postgrest.CollectRaw(
-			t.Context(), aliceClient,
-			postgrest.RPC[string]("current_user_id").Value(),
-		)
-		if err != nil {
-			t.Fatalf("CollectRaw: %v", err)
-		}
-		if id != alice.ID {
-			t.Errorf("current_user_id = %q, want Alice's id %q", id, alice.ID)
-		}
-	})
-
-	t.Run("via read-only GET", func(t *testing.T) {
-		id, _, err := postgrest.CollectRaw(
-			t.Context(), aliceClient,
-			postgrest.RPC[string]("current_user_id").Value().ReadOnly(),
-		)
-		if err != nil {
-			t.Fatalf("CollectRaw: %v", err)
-		}
-		if id != alice.ID {
-			t.Errorf("current_user_id (GET) = %q, want Alice's id %q", id, alice.ID)
-		}
-	})
+	transports := map[string]postgrest.RawQuery[string]{
+		"via POST":          postgrest.RPC[string]("current_user_id").Value(),
+		"via read-only GET": postgrest.RPC[string]("current_user_id").Value().ReadOnly(),
+	}
+	for name, query := range transports {
+		t.Run(name, func(t *testing.T) {
+			id, _, err := postgrest.CollectRaw(t.Context(), aliceClient, query)
+			if err != nil {
+				t.Fatalf("CollectRaw: %v", err)
+			}
+			if id != alice.ID {
+				t.Errorf("current_user_id = %q, want Alice's id %q", id, alice.ID)
+			}
+		})
+	}
 }
 
 // TestAccessTokenOpaqueTokenRejectedByServer is the opacity contract's server-side backstop: a
