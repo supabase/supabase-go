@@ -95,7 +95,7 @@ It gathers every module whose changelog holds `## Unreleased` entries, then walk
 2. Each released module's new version is prompted for beneath the context that grades it: its own unreleased entries, or - for a pins-only release - the upgrades it would carry, followed by its public API changes since its current version.
 3. The whole plan is shown - versions, every pin movement and the changelog sections to be written - behind one final confirmation before anything is touched.
 
-For a pins-only module the script writes the changelog section its release needs, one `Upgrades X from version Y to version Z.` bullet per upgraded sibling and nothing more: the substance lives in the sibling's own changelog, deliberately not repeated.
+For every released module whose sibling pins move, the script writes one `Upgrades X from version Y to version Z.` bullet per upgraded sibling under `### Changed` in its `## Unreleased` section, creating the section for a pins-only module, which has nothing else to say. A module's own first release carries none, having no earlier release to upgrade from. The substance lives in the sibling's own changelog, deliberately not repeated.
 
 It finishes by running the pre-flight check, leaving the branch ready at step 4 of [Cut a release](#cut-a-release): push, open the PR and continue from there.
 
