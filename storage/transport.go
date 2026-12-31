@@ -28,11 +28,10 @@ func (c *Client) send(ctx context.Context, method, escapedRoute string, payload 
 	return c.perform(ctx, request)
 }
 
-// perform sends request and returns the body of a 2xx answer, read in full. A non-2xx answer is
-// shaped into [*Error]. A request that gets no answer, or whose body cannot be read in full and
-// closed, fails with that failure wrapped.
+// perform sends request through open and returns the body of a 2xx answer, read in full. A body
+// that cannot be read in full and closed fails with that failure wrapped.
 func (c *Client) perform(ctx context.Context, request exchange.Request) ([]byte, error) {
-	response, err := c.exchange.Do(ctx, request)
+	response, err := c.open(ctx, request)
 	if err != nil {
 		return nil, err
 	}
@@ -40,10 +39,26 @@ func (c *Client) perform(ctx context.Context, request exchange.Request) ([]byte,
 	if err != nil {
 		return nil, fmt.Errorf("storage: reading response: %w", err)
 	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, newError(response.StatusCode, body)
-	}
 	return body, nil
+}
+
+// open sends request and returns a 2xx answer as the transport delivered it, its body unread and
+// open for the caller to read once and close. A non-2xx answer has its body read in full and closed
+// and is shaped into [*Error], so no response is returned for it. A request that gets no answer, or
+// a non-2xx answer whose body cannot be read in full and closed, fails with that failure wrapped.
+func (c *Client) open(ctx context.Context, request exchange.Request) (*http.Response, error) {
+	response, err := c.exchange.Do(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode >= 200 && response.StatusCode < 300 {
+		return response, nil
+	}
+	body, err := readAll(response.Body)
+	if err != nil {
+		return nil, fmt.Errorf("storage: reading response: %w", err)
+	}
+	return nil, newError(response.StatusCode, body)
 }
 
 // readAll reads body to its end and closes it, even when a read panics. It fails when the read or

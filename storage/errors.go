@@ -23,6 +23,11 @@ const ErrMissingBucketID = storageError("bucket ID is required")
 // so the request would have reached another resource than the one named and succeed against it.
 const ErrDotSegment = storageError("path segment must not be . or ..")
 
+// ErrBodyConsumed is reported by [DownloadStreamResult.WriteTo] and
+// [DownloadStreamResult.WriteToFileAtPath] when the body has already been handed over, by an
+// earlier call of either or by [DownloadStreamResult.Body], before anything is written.
+const ErrBodyConsumed = storageError("body has already been consumed")
+
 // Error is the typed failure returned when the Storage service answers a request with a non-2xx
 // status, carrying the service's reported [error code] and message alongside the HTTP status. Code
 // holds the error code, such as NoSuchBucket or AccessDenied, and is the field to branch on.
@@ -43,6 +48,24 @@ type Error struct {
 // clause when the service supplied no code.
 func (e *Error) Error() string {
 	return "storage: " + e.HTTPError.Error()
+}
+
+// MaxBytesError is the failure a download reports when the body holds more bytes than the cap
+// [github.com/supabase/supabase-go/storage/downloadoptions.WithMaxBytes] set, which Limit carries.
+// ContentLength is the length the response declared, or -1 when it declared none or the transport
+// decoded the body, so the bytes beyond the cap are ContentLength less Limit when it is known.
+// [Bucket.Download] returns it with the connection closed and nothing of the body kept, and a read
+// of [DownloadStreamResult.Body], a [DownloadStreamResult.WriteTo] or a
+// [DownloadStreamResult.WriteToFileAtPath] fails with it on the read that would pass the cap, with
+// nothing beyond the cap handed out.
+type MaxBytesError struct {
+	Limit         int64
+	ContentLength int64
+}
+
+// Error renders the failure as "storage: download exceeds the cap of <limit> bytes".
+func (e *MaxBytesError) Error() string {
+	return "storage: download exceeds the cap of " + strconv.FormatInt(e.Limit, 10) + " bytes"
 }
 
 // errorBody is the JSON shape of the Storage service's error responses, carrying the status the

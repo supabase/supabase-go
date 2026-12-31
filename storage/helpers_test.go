@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"sync"
 	"testing"
@@ -112,4 +113,34 @@ type countingReader struct {
 func (r *countingReader) Read(p []byte) (int, error) {
 	r.reads++
 	return r.Reader.Read(p)
+}
+
+// clientFor starts a stand-in Storage service that answers every request through handler and
+// returns a storage client wired to it, holding testAPIKey, for the tests that script how an answer
+// arrives rather than what it says.
+func clientFor(t *testing.T, handler http.HandlerFunc) *storage.Client {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	client, err := storage.New(server.URL, testAPIKey)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return client
+}
+
+// openTemporaryDirectory opens a new temporary directory as an [os.Root], which is closed when the
+// test ends.
+func openTemporaryDirectory(t *testing.T) *os.Root {
+	t.Helper()
+	directory, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatalf("OpenRoot: %v", err)
+	}
+	t.Cleanup(func() {
+		if closeErr := directory.Close(); closeErr != nil {
+			t.Errorf("closing the directory: %v", closeErr)
+		}
+	})
+	return directory
 }

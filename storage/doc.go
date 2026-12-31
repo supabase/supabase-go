@@ -16,7 +16,7 @@
 //	    bucketsettings.WithPublic(true),
 //	    bucketsettings.WithFileSizeLimit(1 << 20))
 //
-// [Client.From] returns the [Bucket] through which a bucket's files are written, where
+// [Client.From] returns the [Bucket] through which a bucket's files are written and read, where
 // [Bucket.Upload] stores a file and [Bucket.Update] replaces one. The body is an [io.Reader] that
 // is sent as it is read, whatever its size. The content type and cache control stored with the
 // file, the length the request declares and whether an existing file is replaced are options from
@@ -24,6 +24,18 @@
 //
 //	result, err := client.From("avatars").Upload(ctx, "folder/cat.png", file,
 //	    fileoptions.WithContentType("image/png"))
+//
+// [Bucket.Download] reads a file back into memory and [Bucket.DownloadStream] returns the response
+// head with the body still to read, for a file of any size, which [DownloadStreamResult.WriteTo]
+// writes to any [io.Writer] and [DownloadStreamResult.WriteToFileAtPath] writes to disk through a
+// temporary file and one rename. A cap on the bytes either call yields is an option from
+// [github.com/supabase/supabase-go/storage/downloadoptions]:
+//
+//	stream, err := client.From("avatars").DownloadStream(ctx, "folder/cat.png")
+//	if err != nil {
+//	    // handle the failure, an *Error whose Code is "NoSuchKey" for a file that does not exist
+//	}
+//	written, err := stream.WriteTo(file)
 //
 // Every request authenticates with the project API key, and the Storage service applies the
 // [Row Level Security] policies of the role that key carries. A publishable key alone reads what

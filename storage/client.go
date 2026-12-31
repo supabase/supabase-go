@@ -10,10 +10,10 @@ import (
 )
 
 // Client reads and manages the project's Storage buckets and, through the [Bucket] that
-// [Client.From] returns, uploads their files, owning the pooled HTTP client and project base URL
-// that every request shares. Construct a standalone client with [New], or build one on a shared
-// [configuration.Configuration] with [NewFromConfiguration]. A Client is safe for concurrent use by
-// multiple goroutines.
+// [Client.From] returns, uploads and downloads their files, owning the pooled HTTP client and
+// project base URL that every request shares. Construct a standalone client with [New], or build
+// one on a shared [configuration.Configuration] with [NewFromConfiguration]. A Client is safe for
+// concurrent use by multiple goroutines.
 //
 // A Client sends each request once, whatever [configuration.WithRetry] says.
 //
