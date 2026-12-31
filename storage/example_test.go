@@ -101,3 +101,29 @@ func ExampleBucket_Upload() {
 	}
 	fmt.Println("stored", result.FullPath())
 }
+
+// ExampleBucket_DownloadStream reads a file with the project's secret key and writes it to disk
+// through a temporary file and one rename, branching on the service's error code when the file does
+// not exist. It requires a reachable Supabase project, so it is compiled but not run by go test.
+func ExampleBucket_DownloadStream() {
+	client, err := storage.New("https://PROJECT_ID.supabase.co", "sb_secret_...")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	stream, err := client.From("avatars").DownloadStream(context.Background(), "folder/cat.png")
+	if err != nil {
+		if storageError, ok := errors.AsType[*storage.Error](err); ok && storageError.Code == "NoSuchKey" {
+			fmt.Println("folder/cat.png is not in avatars")
+			return
+		}
+		fmt.Println(err)
+		return
+	}
+	if err := stream.WriteToFileAtPath("cat.png"); err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println("wrote cat.png, a", stream.ContentType())
+}

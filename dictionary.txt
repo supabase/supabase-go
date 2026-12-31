@@ -14,6 +14,7 @@ contravariance
 customprovider
 cyclop
 doclink
+downloadoptions
 dyld
 errcheck
 errgroup

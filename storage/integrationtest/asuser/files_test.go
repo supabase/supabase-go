@@ -22,13 +22,13 @@ const streamSize = 4 << 20
 
 // TestUploadAsASignedInUserRoundTrip uploads a multi-megabyte stream of unknown length to the
 // user's own folder in the public posters bucket, under the stack's policies, and reads it back
-// through the file's public URL, which proves the bytes arrived whole and that the key, with a
-// space and a "?" in it, reached the service as given. A second upload of the key is refused as
-// KeyAlreadyExists until WithUpsert replaces the file, and Update replaces it again. The content
-// type and cache control an option sets come back on the download, and a file uploaded with neither
-// comes back with the types the service records today, application/octet-stream and no-cache, which
-// the service may change. The refused upload sends a few bytes, which the connection's buffers hold
-// whole before the service answers, so the refusal is read rather than a broken write.
+// with Download, which proves the bytes arrived whole and that the key, with a space and a "?" in
+// it, reached the service as given. A second upload of the key is refused as KeyAlreadyExists until
+// WithUpsert replaces the file, and Update replaces it again. The content type and cache control an
+// option sets come back on the download, and a file uploaded with neither comes back with the types
+// the service records today, application/octet-stream and no-cache, which the service may change.
+// The refused upload sends a few bytes, which the connection's buffers hold whole before the
+// service answers, so the refusal is read rather than a broken write.
 func TestUploadAsASignedInUserRoundTrip(t *testing.T) {
 	ctx := t.Context()
 	projectURL, apiKey := testkit.Credentials(t)
@@ -48,12 +48,13 @@ func TestUploadAsASignedInUserRoundTrip(t *testing.T) {
 		t.Errorf("Upload returned full path %q and id %q, want %q and an id", uploaded.FullPath(), uploaded.ID(), "posters/"+key)
 	}
 	wantDigest := digest.Sum(nil)
-	body, header := fetchPublic(t, projectURL, apiKey, "posters", key)
+	stored := download(t, posters, key)
+	body, header := stored.Bytes(), stored.Header()
 	if sum := sha256.Sum256(body); len(body) != streamSize || !bytes.Equal(sum[:], wantDigest) {
-		t.Errorf("the public URL served %d bytes with digest %x, want %d bytes with digest %x", len(body), sum, streamSize, wantDigest)
+		t.Errorf("Download returned %d bytes with digest %x, want %d bytes with digest %x", len(body), sum, streamSize, wantDigest)
 	}
 	if header.Get("Content-Type") != "application/octet-stream" || header.Get("Cache-Control") != "no-cache" {
-		t.Errorf("the public URL served Content-Type %q and Cache-Control %q, want the service's defaults", header.Get("Content-Type"), header.Get("Cache-Control"))
+		t.Errorf("Download returned Content-Type %q and Cache-Control %q, want the service's defaults", header.Get("Content-Type"), header.Get("Cache-Control"))
 	}
 
 	refused, err := posters.Upload(ctx, key, strings.NewReader("second"))
@@ -64,9 +65,10 @@ func TestUploadAsASignedInUserRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Upload with upsert: %v", err)
 	}
-	body, header = fetchPublic(t, projectURL, apiKey, "posters", key)
+	stored = download(t, posters, key)
+	body, header = stored.Bytes(), stored.Header()
 	if string(body) != "second" || header.Get("Content-Type") != "text/plain" || header.Get("Cache-Control") != "max-age=60" {
-		t.Errorf("after the upsert the public URL served %q with Content-Type %q and Cache-Control %q, want second as text/plain with max-age=60",
+		t.Errorf("after the upsert Download returned %q with Content-Type %q and Cache-Control %q, want second as text/plain with max-age=60",
 			body, header.Get("Content-Type"), header.Get("Cache-Control"))
 	}
 
@@ -77,9 +79,10 @@ func TestUploadAsASignedInUserRoundTrip(t *testing.T) {
 	if updated.FullPath() != "posters/"+key {
 		t.Errorf("Update returned full path %q, want %q", updated.FullPath(), "posters/"+key)
 	}
-	body, header = fetchPublic(t, projectURL, apiKey, "posters", key)
+	stored = download(t, posters, key)
+	body, header = stored.Bytes(), stored.Header()
 	if string(body) != "third" || header.Get("Content-Type") != "text/csv" {
-		t.Errorf("after the update the public URL served %q with Content-Type %q, want third as text/csv", body, header.Get("Content-Type"))
+		t.Errorf("after the update Download returned %q with Content-Type %q, want third as text/csv", body, header.Get("Content-Type"))
 	}
 }
 

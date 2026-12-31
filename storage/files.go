@@ -12,17 +12,18 @@ import (
 	"github.com/supabase/supabase-go/storage/internal/upload"
 )
 
-// From returns the [Bucket] with the given id, through which the bucket's files are written. It
-// makes no request and checks nothing, so a bucket the service does not know, or the caller may not
-// use, is only found out by a call through it.
+// From returns the [Bucket] with the given id, through which the bucket's files are written and
+// read. It makes no request and checks nothing, so a bucket the service does not know, or the
+// caller may not use, is only found out by a call through it.
 func (c *Client) From(bucketID string) *Bucket {
 	return &Bucket{client: c, bucketID: bucketID}
 }
 
-// Bucket performs the file operations of one bucket, storing a new file with [Bucket.Upload] and
-// replacing one with [Bucket.Update]. A Bucket is an immutable value, safe for concurrent use by
-// multiple goroutines, and acts with the credentials of the client it came from. It holds nothing
-// of the bucket's settings, which [Client.GetBucket] reports as a [BucketInfo].
+// Bucket performs the file operations of one bucket, storing a new file with [Bucket.Upload],
+// replacing one with [Bucket.Update] and reading one with [Bucket.Download] or
+// [Bucket.DownloadStream]. A Bucket is an immutable value, safe for concurrent use by multiple
+// goroutines, and acts with the credentials of the client it came from. It holds nothing of the
+// bucket's settings, which [Client.GetBucket] reports as a [BucketInfo].
 //
 // Each request names the bucket and the file's key in its path, the key split at every "/" and each
 // segment percent-encoded, so a key is sent as given, a "?" or a "%" included. The zero value is

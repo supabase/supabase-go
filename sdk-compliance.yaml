@@ -157,6 +157,7 @@ supporting_symbols:
   - storage/bucketsettings.WithAllowedMIMETypes
   - storage/bucketsettings.WithFileSizeLimit
   - storage/bucketsettings.WithPublic
+  - storage/downloadoptions.Option
   - storage/fileoptions.Option
   - storage/fileoptions.UploadOption
   - supabase.Client
@@ -951,6 +952,39 @@ features:
       - storage.Client.DeleteBucket
     supporting_symbols:
       - storage.DeleteBucketResult
+  storage.file_buckets.download:
+    status: implemented
+    symbols:
+      - storage.Bucket.Download
+      - storage/downloadoptions.WithMaxBytes
+    supporting_symbols:
+      - storage.DownloadFileResult
+      - storage.DownloadFileResult.Bytes
+      - storage.DownloadFileResult.ContentType
+      - storage.DownloadFileResult.Header
+      - storage.MaxBytesError
+      - storage.MaxBytesError.ContentLength
+      - storage.MaxBytesError.Error
+      - storage.MaxBytesError.Limit
+  storage.file_buckets.download_as_stream:
+    status: implemented
+    symbols:
+      - storage.Bucket.DownloadStream
+      - storage.DownloadStreamResult.WriteTo
+      - storage.DownloadStreamResult.WriteToFileAtPath
+      - storage/downloadoptions.WithMaxBytes
+    supporting_symbols:
+      - storage.DownloadStreamResult
+      - storage.DownloadStreamResult.Body
+      - storage.ErrBodyConsumed
+      - storage.DownloadStreamResult.ContentLength
+      - storage.DownloadStreamResult.ContentType
+      - storage.DownloadStreamResult.Header
+      - storage.DownloadStreamResult.Status
+      - storage.MaxBytesError
+      - storage.MaxBytesError.ContentLength
+      - storage.MaxBytesError.Error
+      - storage.MaxBytesError.Limit
   storage.file_buckets.empty_bucket:
     status: implemented
     symbols:
