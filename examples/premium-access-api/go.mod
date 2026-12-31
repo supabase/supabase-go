@@ -8,7 +8,7 @@ go 1.26
 
 require github.com/supabase/supabase-go/auth v0.1.0-alpha.9
 
-require github.com/supabase/supabase-go/core v0.1.0-alpha.6 // indirect
+require github.com/supabase/supabase-go/core v0.1.0-alpha.7 // indirect
 
 replace (
 	github.com/supabase/supabase-go/auth => ../../auth

@@ -5,13 +5,15 @@ All notable changes to this module will be documented in this file.
 This module is one of a number of modules defined in a multi-module repository.
 Refer to [GitHub `../DEVELOPMENT.md`](https://github.com/supabase/supabase-go/blob/main/DEVELOPMENT.md#changelogs) for further details on structure and format, and to [GitHub `../CHANGELOG.md`](https://github.com/supabase/supabase-go/blob/main/CHANGELOG.md) for sibling modules.
 
-## Unreleased
+## `v0.1.0-alpha.8` (2026-12-31)
 
 ### Changed
 
 `Client.WithAccessTokenProvider` and the `WithAccessTokenProvider` option now panic when given a nil provider, where before every call made with that provider failed with `ErrMissingAccessTokenProvider`.
 
 The `ErrMissingAccessTokenProvider` error has now been removed.
+
+- Upgrades `core` from `v0.1.0-alpha.6` to `v0.1.0-alpha.7`.
 
 ## `v0.1.0-alpha.7` (2026-12-17)
 

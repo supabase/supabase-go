@@ -16,13 +16,15 @@
 # shows the complete plan - versions, pins and the changelog sections it will
 # write - and asks for confirmation before touching anything.
 #
-# For a module released only to carry upgrades it writes the changelog section
-# the release needs: one 'Upgrades X from version Y to version Z.' bullet per
-# upgraded sibling and nothing more. The sibling's own changelog carries the
-# substance, deliberately not repeated here, so readers (human or AI) follow
-# the reference instead of trusting a copy. That section is committed on its
-# own, immediately before the module's prepare commit, so the commits of one
-# module's release sit together and name only versions already prepared.
+# For every released module whose sibling pins move it writes one 'Upgrades X
+# from version Y to version Z.' bullet per upgraded sibling under '### Changed'
+# in the module's '## Unreleased' section, creating the section for a module
+# released only to carry upgrades, which has nothing else to say. The
+# sibling's own changelog carries the substance, deliberately not repeated
+# here, so readers (human or AI) follow the reference instead of trusting a
+# copy. Those bullets are committed on their own, immediately before the
+# module's prepare commit, so the commits of one module's release sit together
+# and name only versions already prepared.
 #
 # Unlike scripts/prepare-release.sh - which this script drives once per
 # released module, in dependency order - this script DOES commit.
@@ -81,6 +83,26 @@ print_unreleased_entries() {
       for (i = start; i <= end; i++) print lines[i]
     }
   '
+}
+
+# Print the 'Upgrades' bullets module $1's release carries, one per sibling it
+# requires that releases this run, from the version pinned today to the one
+# chosen, or to the chosen one alone where today's pin is the zero
+# pseudo-version of a sibling never released before. A module's own first
+# release prints none, since there is no earlier release to upgrade from and
+# its first entry is one description of the whole module. Reads the chosen
+# versions, so it runs after the prompting phase.
+upgrade_bullets_for() {
+  local module="$1" dependency dependency_current
+  [ -n "$(declared_module_versions "${module}")" ] || return 0
+  while read -r dependency dependency_current; do
+    in_list "${dependency}" "${release_modules[@]}" || continue
+    if [ "${dependency_current}" = "${zero_pseudo_version}" ]; then
+      echo "- Upgrades \`${dependency}\` to \`$(chosen_version "${dependency}")\`."
+    else
+      echo "- Upgrades \`${dependency}\` from \`${dependency_current}\` to \`$(chosen_version "${dependency}")\`."
+    fi
+  done < <(sibling_requires_of "${module}")
 }
 
 # --- guards ------------------------------------------------------------------
@@ -293,16 +315,14 @@ for module in "${ordered_modules[@]}"; do
       echo "    pins ${dependency} ${dependency_current} (unchanged)"
     fi
   done < <(sibling_requires_of "${module}")
-  if ! in_list "${module}" "${direct_modules[@]}"; then
-    echo "    writes ${module}/CHANGELOG.md '## Unreleased' section:"
-    while read -r dependency dependency_current; do
-      in_list "${dependency}" "${release_modules[@]}" || continue
-      if [ "${dependency_current}" = "${zero_pseudo_version}" ]; then
-        echo "      - Upgrades \`${dependency}\` to \`$(chosen_version "${dependency}")\`."
-      else
-        echo "      - Upgrades \`${dependency}\` from \`${dependency_current}\` to \`$(chosen_version "${dependency}")\`."
-      fi
-    done < <(sibling_requires_of "${module}")
+  bullets="$(upgrade_bullets_for "${module}")"
+  if [ -n "${bullets}" ]; then
+    if [ "$(grep -cx '## Unreleased' "${module}/CHANGELOG.md")" -eq 0 ]; then
+      echo "    writes ${module}/CHANGELOG.md '## Unreleased' section:"
+    else
+      echo "    adds to ${module}/CHANGELOG.md '## Unreleased' section, under '### Changed':"
+    fi
+    echo "${bullets}" | sed 's/^/      /'
   fi
 done
 
@@ -322,41 +342,68 @@ esac
 
 # --- prepare each module, committing as the manual procedure instructs --------
 
-# A module released only to carry upgrades first gets the changelog section
-# prepare-release.sh demands, committed on its own since that script refuses a
-# dirty tree. It sits immediately before the module's prepare commit and after
-# the prepare commits of every sibling its bullets name.
+# A module whose sibling pins move first gets its upgrade bullets, committed
+# on their own since prepare-release.sh refuses a dirty tree. For a module
+# released only to carry upgrades they are also the '## Unreleased' section
+# that script demands. The commit sits immediately before the module's prepare
+# commit and after the prepare commits of every sibling its bullets name.
 for module in "${ordered_modules[@]}"; do
   new_version="$(chosen_version "${module}")"
   release_tag="$(release_tag_for "${module}" "${new_version}")"
 
-  if ! in_list "${module}" "${direct_modules[@]}"; then
+  bullets="$(upgrade_bullets_for "${module}")"
+  if [ -n "${bullets}" ]; then
     changelog="${module}/CHANGELOG.md"
-    section_file="$(mktemp)"
-    {
-      echo '## Unreleased'
-      echo
-      echo '### Changed'
-      echo
-      while read -r dependency dependency_current; do
-        in_list "${dependency}" "${release_modules[@]}" || continue
-        if [ "${dependency_current}" = "${zero_pseudo_version}" ]; then
-          echo "- Upgrades \`${dependency}\` to \`$(chosen_version "${dependency}")\`."
-        else
-          echo "- Upgrades \`${dependency}\` from \`${dependency_current}\` to \`$(chosen_version "${dependency}")\`."
-        fi
-      done < <(sibling_requires_of "${module}")
-    } > "${section_file}"
-    awk -v section_file="${section_file}" '
-      !inserted && /^## / {
-        while ((getline line < section_file) > 0) print line
-        print ""
-        inserted = 1
+    bullets_file="$(mktemp)"
+    printf '%s\n' "${bullets}" > "${bullets_file}"
+    # A module with no section of its own gets the heading first, ahead of its
+    # newest release heading.
+    if [ "$(grep -cx '## Unreleased' "${changelog}")" -eq 0 ]; then
+      awk '
+        !inserted && /^## / { print "## Unreleased"; print ""; inserted = 1 }
+        { print }
+      ' "${changelog}" > "${changelog}.tmp"
+      mv "${changelog}.tmp" "${changelog}"
+    fi
+    # The bullets end the section's '### Changed' subsection, which is added at
+    # the end of the section when the module's own entries have none. Blank
+    # lines are held back until the next line is known, so the bullets follow
+    # what precedes them after one blank line and the section keeps one blank
+    # line before the heading that follows it. State 0 is before the section,
+    # 1 inside it, 2 inside its '### Changed' subsection and 3 after it.
+    awk -v bullets_file="${bullets_file}" '
+      function bullets(   line) {
+        while ((getline line < bullets_file) > 0) print line
+        close(bullets_file)
       }
-      { print }
+      function flush() {
+        while (blanks > 0) { print ""; blanks-- }
+      }
+      state == 0 { print; if ($0 == "## Unreleased") state = 1; next }
+      state == 3 { print; next }
+      /^[[:space:]]*$/ { blanks++; next }
+      /^## / {
+        if (state == 2) { print ""; bullets() } else { flush(); print "### Changed"; print ""; bullets() }
+        print ""
+        print
+        state = 3
+        next
+      }
+      /^### / {
+        if (state == 2) { print ""; bullets() }
+        flush()
+        print
+        state = ($0 == "### Changed") ? 2 : 1
+        next
+      }
+      { flush(); print }
+      END {
+        if (state == 1) { flush(); print "### Changed"; print ""; bullets() }
+        if (state == 2) { print ""; bullets() }
+      }
     ' "${changelog}" > "${changelog}.tmp"
     mv "${changelog}.tmp" "${changelog}"
-    rm -f "${section_file}"
+    rm -f "${bullets_file}"
     if [ "$(grep -cx '## Unreleased' "${changelog}")" -ne 1 ]; then
       echo "Writing the upgrade section left ${changelog} without exactly one '## Unreleased' heading; inspect the file." >&2
       exit 1

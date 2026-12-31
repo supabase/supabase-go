@@ -6,11 +6,17 @@ This module is the root of a multi-module repository.
 The other published modules, which [`go.work`](go.work) lists, each keep a changelog of their own: [`auth`](auth/CHANGELOG.md), [`core`](core/CHANGELOG.md), [`postgrest`](postgrest/CHANGELOG.md) and [`storage`](storage/CHANGELOG.md).
 Refer to [`DEVELOPMENT.md`](DEVELOPMENT.md#changelogs) for the structure and format every module's changelog follows.
 
-## Unreleased
+## `v0.1.0-alpha.11` (2026-12-31)
 
 ### Added
 
 `Client.Storage` returns the composed Storage client.
+
+### Changed
+
+- Upgrades `core` from `v0.1.0-alpha.6` to `v0.1.0-alpha.7`.
+- Upgrades `postgrest` from `v0.1.0-alpha.7` to `v0.1.0-alpha.8`.
+- Upgrades `storage` to `v0.1.0-alpha.1`.
 
 ## `v0.1.0-alpha.10` (2026-12-17)
 

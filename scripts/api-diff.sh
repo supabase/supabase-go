@@ -31,6 +31,7 @@ if [ -z "${version}" ]; then
   exit 0
 fi
 module_path="$(module_path_for "${module}")"
+zero_pseudo_version="v0.0.0-00010101000000-000000000000"
 
 scratch="$(mktemp -d)"
 trap 'rm -rf "${scratch}"' EXIT
@@ -49,9 +50,26 @@ trap 'rm -rf "${scratch}"' EXIT
   GOFLAGS=-mod=mod "${scratch}/bin/apidiff" -m -w "${scratch}/released.x" "${module_path}"
 )
 
-# The working tree loads through go.work, so a sibling releasing alongside
-# resolves from local source, as the release will pin it.
-( cd "${module}" && "${scratch}/bin/apidiff" -m -w "${scratch}/working.x" "${module_path}" )
+# The working tree loads through a workspace, so a sibling releasing alongside
+# resolves from local source, as the release will pin it. apidiff names the
+# module by its path, a pattern the go command matches against the full module
+# graph, and that graph cannot load while a published module requires a
+# sibling at the zero pseudo-version, the mark of a module no tag names yet
+# (the failure DEVELOPMENT.md expects of Dependabot's graph job). go.work
+# shields the ./... patterns the other scripts use but not this one, so the
+# workspace is a scratch one holding go.work's modules, with each such require
+# replaced by the sibling's directory. A workspace may replace a module it
+# uses at one named version, as here, and never at all versions.
+work="${scratch}/go.work"
+( cd "${scratch}" && GOWORK=off go work init )
+for directory in $(enumerate_workspace_modules); do
+  go work edit -use="$(cd "${directory}" && pwd)" "${work}"
+  while read -r sibling required; do
+    [ "${required}" = "${zero_pseudo_version}" ] || continue
+    go work edit -replace="$(module_path_for "${sibling}")@${required}=$(cd "${sibling}" && pwd)" "${work}"
+  done < <(sibling_requires_of "${directory}")
+done
+( cd "${module}" && GOWORK="${work}" "${scratch}/bin/apidiff" -m -w "${scratch}/working.x" "${module_path}" )
 
 # apidiff names each internal package it leaves out on standard error, and
 # only those lines are dropped from it.
